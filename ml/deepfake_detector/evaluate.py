@@ -1,4 +1,4 @@
-"""Score a checkpoint on data it never saw and write reports/.
+"""Score a checkpoint on data it never saw and write reports/face/.
 
 Usage:  python -m deepfake_detector.evaluate runs/v1/best.pt
 
@@ -106,7 +106,7 @@ def overall(media: pd.DataFrame, split: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("checkpoint", type=Path)
-    ap.add_argument("--out", type=Path, default=REPORTS)
+    ap.add_argument("--out", type=Path, default=REPORTS / "face")
     ap.add_argument("--quick", action="store_true", help="skip the degraded copies")
     args = ap.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"

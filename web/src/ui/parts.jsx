@@ -32,10 +32,14 @@ export function StatusMark({ evidence }) {
   if (p > UNLIKELY) return <CircleHelp className="mark mark-warn" size={20} aria-label="Ambiguous" />;
   if (evidence.status === 'found' && evidence.direction === 'camera') return <ShieldCheck className="mark mark-good" size={20} aria-label="Supports a camera origin" />;
   if (evidence.status === 'found') return <CircleHelp className="mark mark-warn" size={20} aria-label="Needs a look" />;
-  return <CircleCheck className="mark mark-good" size={20} aria-label="Nothing found" />;
+  // Only a model that looked and found the file clean earns a tick. A missing
+  // signature or watermark says nothing either way.
+  if (p === undefined) return <Minus className="mark mark-idle" size={20} aria-label="Nothing found" />;
+  return <CircleCheck className="mark mark-good" size={20} aria-label="No signs found" />;
 }
 
-export const percent = (p) => `${Math.round(p * 100)}%`;
+/** Never claims certainty. */
+export const percent = (p) => (p > 0.99 ? '>99%' : p < 0.01 ? '<1%' : `${Math.round(p * 100)}%`);
 
 export const fileSize = (bytes) =>
   bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} kB`;
@@ -46,17 +50,8 @@ export const fileSize = (bytes) =>
  */
 export function Ruler({ readings }) {
   const spots = readings.filter((r) => typeof r.p === 'number').sort((a, b) => a.p - b.p);
-  // Labels closer than a label's width step down a row instead of colliding.
-  let last = -1;
-  let row = 0;
-  const placed = spots.map((r) => {
-    row = r.p - last < 0.24 ? row + 1 : 0;
-    last = r.p;
-    return { ...r, row };
-  });
-  const rows = Math.max(0, ...placed.map((r) => r.row)) + 1;
   return (
-    <figure className="ruler" style={{ '--rows': rows }}>
+    <figure className="ruler" style={{ '--rows': spots.length }}>
       <div className="ruler-bands" aria-hidden="true">
         <span style={{ width: `${UNLIKELY * 100}%` }} className="band-good">no signs</span>
         <span style={{ width: `${(LEANING - UNLIKELY) * 100}%` }} className="band-idle">inconclusive</span>
@@ -64,8 +59,8 @@ export function Ruler({ readings }) {
         <span style={{ width: `${(1 - LIKELY) * 100}%` }} className="band-bad" title="likely">likely</span>
       </div>
       <ul>
-        {placed.map((r) => (
-          <li key={r.title} style={{ '--at': r.p, '--row': r.row }} className={r.p > 0.62 ? 'flip' : undefined}>
+        {spots.map((r, row) => (
+          <li key={r.title} style={{ '--at': r.p, '--row': row }} className={r.p > 0.62 ? 'flip' : undefined}>
             <span className="ruler-pin" aria-hidden="true" />
             <span className="ruler-label">{r.title} <b>{percent(r.p)}</b></span>
           </li>

@@ -2,7 +2,6 @@
 // Nothing on this page is typed in by hand.
 
 import { useEffect, useState } from 'react';
-import { percent } from './parts.jsx';
 
 const EXPERTS = {
   synthetic: ['Generated pictures', 'Is the whole picture made by an image generator?'],
@@ -20,6 +19,7 @@ const DAMAGE = {
 
 const readable = (name) => DAMAGE[name] ?? name.replaceAll('_', ' ');
 const auc = (v) => v.toFixed(3);
+const percent = (v) => `${(v * 100).toFixed(1)}%`; // measured shares, so exact
 
 /** One dot per generator between a coin flip (0.5) and perfect (1). */
 function Generators({ rows, series, caption }) {

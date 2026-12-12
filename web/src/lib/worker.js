@@ -1,12 +1,16 @@
 // Runs the neural networks off the main thread, so the page stays responsive.
 
 import * as ort from 'onnxruntime-web/wasm';
+import loaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { align, classifierInput, decodeFaces, detectorInput, eyeDistance, DET_SIZE, INPUT_SIZE, MIN_EYE_DISTANCE } from './faces.js';
 import { coveringViews, centreView, VIEW_SIZE } from './synthetic.js';
 import { findWatermark } from './watermark.js';
 
-ort.env.wasm.wasmPaths = { wasm: wasmUrl };
+// The loader must be a file of its own: the runtime starts its threads from the
+// script it lives in, and inside a bundle that would be this worker, which never
+// answers. Loading would then hang without an error.
+ort.env.wasm.wasmPaths = { mjs: loaderUrl, wasm: wasmUrl };
 // Threads need cross-origin isolation (headers in vercel.json and vite.config.js).
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1)) : 1;
 
@@ -60,9 +64,11 @@ const tasks = {
   async load({ models }, progress) {
     const total = models.reduce((sum, m) => sum + m.bytes, 0);
     const got = models.map(() => 0);
+    let shown = 0;
     await Promise.all(models.map((m, i) => session(m, (n) => {
       got[i] = n;
-      progress(Math.min(1, got.reduce((a, b) => a + b, 0) / total));
+      const now = Math.floor((got.reduce((a, b) => a + b, 0) / total) * 100);
+      if (now > shown) progress(Math.min(1, (shown = now) / 100)); // each message redraws the page
     })));
   },
 

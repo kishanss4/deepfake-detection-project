@@ -70,7 +70,7 @@ export function Stage({ url, video, frame, thumb, models, busy }) {
     <section className="stage" aria-label="The file you dropped">
       <div
         className={`specimen ${flood ? 'is-flooded' : ''} ${ready ? 'has-uv' : ''} ${busy ? 'is-busy' : ''}`}
-        style={frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : undefined}
+        style={frame ? { '--ratio': frame.width / frame.height } : undefined}
         {...lampHandlers()}
       >
         {video ? <img src={thumb} alt="Selected frame of the video" hidden={!thumb} /> : <img src={url} alt="The picture you dropped" />}

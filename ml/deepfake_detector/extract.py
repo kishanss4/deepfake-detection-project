@@ -4,7 +4,9 @@ Every source goes through the same detector, the same alignment and the same
 encoder. Crops are appended to one blob per source, because reading 200k loose
 files from a hard disk is far slower than training on them.
 
-Usage:  python -m deepfake_detector.extract [source ...] [--workers 6]
+Progress is saved as it goes: run the same command again after an interruption.
+
+Usage:  python -m deepfake_detector.extract [source ...] [--workers 4]
 Output: data/faces/<source>.bin   concatenated JPEG crops
         data/faces/<source>.parquet  offset, length, label, split, generator...
 """
@@ -14,7 +16,9 @@ import argparse
 import csv
 import io
 import os
+import pickle
 import zipfile
+import zlib
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
@@ -32,6 +36,8 @@ from .paths import FACES, RAW
 from .splits import HELD_OUT, UnionFind, celebv_splits, hash_split, youtube_id
 
 FRAMES_TRAIN, FRAMES_EVAL = 12, 16
+# The two big photo sets hold over 100,000 similar pictures each; this share is plenty.
+DFF_ONE_IN, GAN_TRAIN = 3, 24_000
 
 
 @dataclass(frozen=True)
@@ -153,6 +159,8 @@ def dff() -> Iterator[Item]:
             members = sorted(m for m in zf.namelist() if m.lower().endswith((".jpg", ".png", ".jpeg")))
         for m in members:
             stem = Path(m).stem  # 10049200_1891-09-16_1958: IMDB-WIKI person id first
+            if zlib.crc32(stem.encode()) % DFF_ONE_IN:
+                continue  # by name, so that a photo and its fakes stay together
             person = "wiki:" + stem.split("_")[0]
             split = _split(gen, hash_split(person))
             if split == "unseen" and hash_split(person) == "train":
@@ -178,12 +186,13 @@ def gan() -> Iterator[Item]:
     for path in sorted((RAW / "gan" / "data").glob("*.parquet")):
         split = "test" if path.name.startswith("test") else None
         n = 0
-        for batch in pq.ParquetFile(path).iter_batches(64, columns=["image", "label"]):
+        limit = 6000 if split else GAN_TRAIN // 4
+        for batch in pq.ParquetFile(path).iter_batches(50, columns=["image", "label"]):
+            if n >= limit:
+                break
             for row in batch.to_pylist():
                 media = f"{path.stem}/{n}"
                 n += 1
-                if split == "test" and n > 6000:
-                    return
                 s = split or ("val" if hash_split(media) == "val" else "train")
                 yield Item("bytes", "", int(row["label"]), "ffhq", "stylegan" if row["label"] else "real",
                            s, media, media, data=row["image"]["bytes"])
@@ -212,13 +221,17 @@ def _chunks(items: Iterable[Item], n: int) -> Iterator[list[Item]]:
 def run(name: str, pool: ProcessPoolExecutor, limit: int | None = None) -> None:
     FACES.mkdir(parents=True, exist_ok=True)
     blob, table = FACES / f"{name}.bin", FACES / f"{name}.parquet"
+    state_file, partial = FACES / f"{name}.state", blob.with_suffix(".tmp")
     rows: list[dict] = []
     seen = missed = offset = 0
-    items = SOURCES[name]()
-    if limit:
-        items = islice(items, limit)
-    with io.open(blob.with_suffix(".tmp"), "wb") as fh:
-        for chunk in _chunks(items, 1024):
+    if state_file.exists() and partial.exists():
+        rows, seen, missed, offset = pickle.loads(state_file.read_bytes())
+        print(f"[{name}] continuing after {seen} items", flush=True)
+    items = islice(SOURCES[name](), seen, limit)
+    with io.open(partial, "r+b" if seen else "wb") as fh:
+        fh.truncate(offset)
+        fh.seek(offset)
+        for chunk in _chunks(items, 256):
             for item, crops in zip(chunk, pool.map(process, chunk, chunksize=4)):
                 seen += 1
                 missed += not crops
@@ -229,9 +242,13 @@ def run(name: str, pool: ProcessPoolExecutor, limit: int | None = None) -> None:
                                  "media": item.media, "frame": index, "eye_distance": eyes,
                                  "is_video": item.kind == "video"})
                     offset += len(buf)
+            fh.flush()
+            state_file.with_suffix(".new").write_bytes(pickle.dumps((rows, seen, missed, offset)))
+            state_file.with_suffix(".new").replace(state_file)
             print(f"[{name}] {seen} items, {len(rows)} crops, {missed} without a usable face", flush=True)
-    os.replace(blob.with_suffix(".tmp"), blob)
+    os.replace(partial, blob)
     pq.write_table(pa.Table.from_pylist(rows), table)
+    state_file.unlink(missing_ok=True)
     for key, count in sorted(Counter((r["split"], r["generator"]) for r in rows).items()):
         print(f"    {key[0]:7s} {key[1]:18s} {count}", flush=True)
 
@@ -239,7 +256,7 @@ def run(name: str, pool: ProcessPoolExecutor, limit: int | None = None) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*", help=f"any of: {', '.join(SOURCES)} (default: all)")
-    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--limit", type=int, help="only the first N items, for a quick check")
     args = ap.parse_args()
     with ProcessPoolExecutor(args.workers) as pool:

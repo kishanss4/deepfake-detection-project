@@ -41,7 +41,7 @@ function Verdict({ record, verdict, evidence, file, onReset, onSave }) {
     <section className={`verdict tone-${tone}`} aria-labelledby="verdict-title">
       <div className="verdict-head">
         <div>
-          <h1 id="verdict-title"><Icon size={34} aria-hidden /> {verdict.headline}</h1>
+          <h1 id="verdict-title"><Icon size={34} aria-hidden /> {verdict.headline.replace('-', '\u2060-\u2060')}</h1>
           <p>{verdict.reason}</p>
         </div>
         <Rosette hash={record.hash} title="Seal drawn from the fingerprint of this file" />
@@ -280,23 +280,25 @@ export function Examine({ file: handedOver, onFileTaken }) {
   return (
     <div className="desk">
       <Stage url={url} video={video} frame={frame} thumb={thumb} models={record.models} busy={!done} />
-      {done ? (
-        <Verdict record={record} verdict={verdict} evidence={evidence} file={file} onReset={reset} onSave={save} />
-      ) : (
-        <section className="verdict tone-idle" aria-labelledby="working-title">
-          <div className="verdict-head">
-            <div>
-              <h1 id="working-title">Examining</h1>
-              <p>{file.name}</p>
+      <div className="desk-side">
+        {done ? (
+          <Verdict record={record} verdict={verdict} evidence={evidence} file={file} onReset={reset} onSave={save} />
+        ) : (
+          <section className="verdict tone-idle" aria-labelledby="working-title">
+            <div className="verdict-head">
+              <div>
+                <h1 id="working-title">Examining</h1>
+                <p>{file.name}</p>
+              </div>
+              <Rosette hash={record.hash} />
             </div>
-            <Rosette hash={record.hash} />
-          </div>
-          <Progress step={record.step ?? 'Reading the file'} value={record.progress} />
-          <div className="actions"><button type="button" className="button" onClick={reset}>Stop</button></div>
-        </section>
-      )}
+            <Progress step={record.step ?? 'Reading the file'} value={record.progress} />
+            <div className="actions"><button type="button" className="button" onClick={reset}>Stop</button></div>
+          </section>
+        )}
+        <Ledger evidence={evidence} decidedBy={done ? verdict.decidedBy : []} synthId={synthId} onSynthId={setSynthId} />
+      </div>
       {video && record.thumbs.length > 0 && record.models && <Filmstrip record={record} selected={selected} onSelect={setSelected} />}
-      <Ledger evidence={evidence} decidedBy={done ? verdict.decidedBy : []} synthId={synthId} onSynthId={setSynthId} />
       {done && (
         <StressTest
           key={selected} results={stress} onResults={setStress}
