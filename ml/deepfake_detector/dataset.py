@@ -76,7 +76,7 @@ class TrainFaces(Dataset):
         self.self_blend_share = self_blend_share
         self.tree: dict[str, dict[str, list[np.ndarray]]] = {}
         for (domain, gen), part in df.groupby(["domain", "generator"]):
-            frames = [g.to_numpy() for g in part.groupby("media").indices.values()]
+            frames = list(part.groupby("media").indices.values())
             base = part.index.to_numpy()
             self.tree.setdefault(domain, {})[gen] = [base[f] for f in frames]
         self.domains = [d for d in DOMAIN_WEIGHTS if "real" in self.tree.get(d, {})]

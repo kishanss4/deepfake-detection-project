@@ -16,7 +16,13 @@ under 50 W; then the firmware cut it to 300 MHz and 10 W, and the whole laptop l
 until the laptop was switched off. Either clean or repair the fans, or train on a cloud GPU. `runs/pic1/best.pt` holds the
 starting weights only: no epoch has finished.
 
-With working cooling, run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
+**Training now goes to Kaggle.** Everything is ready: `data/kaggle/dataset` (13.2 GB, private data set) and
+`ml/cloud/underlight.ipynb`; steps in [ml/cloud/README.md](../ml/cloud/README.md). A miniature run of all five steps, the rebuilt
+data (identical to the original) and stopping and continuing were tested on 13 December, on the CPU only. Not tested: Kaggle itself.
+Microsoft Defender blocks `kaggle.exe` on this PC by rule, so upload in the browser; do not work around it.
+When the notebook is finished, put its `runs` folder here and go to step 1.
+
+Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
 `embed`, `motion1`, a quick check of `extract`, `dedupe`, `face1`. Follow `runs/pipeline.log` in the repository root.
 "all steps done" means go to step 1; "failed" names the log to read.
 
@@ -74,6 +80,8 @@ download with a largest logit difference of 0.013. The second one is used.
 
 ## Learned the hard way
 
+- Until 13 December `train.py` crashed at once with pandas 3 (`groupby.indices` gives arrays). Run every step in miniature before a
+  long job; `ml/tests/test_faces_loader.py` covers this one.
 - On the GTX 1650, train in plain fp32 with the default memory layout (156 images/s). Half precision with channels_last is
   eight times slower, and EfficientNet-B0 gives NaN in half precision.
 - 16 GB of memory carry about 6 worker processes. With 9, Windows killed one and the whole pool died.
