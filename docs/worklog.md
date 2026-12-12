@@ -10,9 +10,14 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
 `powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
-`ml/pipeline.ps1` is running and does the training steps by itself: `pic1`, `embed`, `motion1`, then `dedupe` and `face1` once
-the face extraction is finished. Look at `runs/pipeline.log` (in the repository root, not in `ml/`) first. "all steps done"
-means go to step 1; "failed" names the log to read; if the computer was restarted, start the script again.
+**Paused on 12 December, 21:15, because of the laptop.** Minutes after training began, its firmware cut the GPU to 300 MHz and
+8 W (of 1785 MHz) and the CPU to a third of its speed, and kept it there at 55 C with hardly any load and in Performance mode.
+The owner hears no fans. Do not train until `nvidia-smi --query-gpu=clocks.sm,power.draw,temperature.gpu --format=csv` shows
+more than about 1000 MHz under load and the fans turn.
+
+Then run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
+`embed`, `motion1`, a quick check of `extract`, `dedupe`, `face1`. Follow `runs/pipeline.log` in the repository root.
+"all steps done" means go to step 1; "failed" names the log to read.
 
 1. `evaluate_synthetic pictures --run pic1`, once, when the choice is final.
 2. `evaluate_synthetic motion --run motion1`. Ship it only if it beats single frames.
@@ -26,14 +31,14 @@ means go to step 1; "failed" names the log to read; if the computer was restarte
 
 `web/public/models/` currently holds an untrained placeholder for the face model. Do not commit it.
 
-## Jobs (12 December 2026, 20:55)
+## Jobs (12 December 2026, 21:15)
 
 | Job | Log | State |
 | --- | --- | --- |
 | All downloads | `data_download*.log` | complete |
 | Cut video clips | `clips.log` | complete |
-| Extract faces | `extract.log` | everything but GAN done, GAN just started; resumable |
-| Train picture expert `pic1` | `runs/pic1.log` | started 20:53, no epoch finished yet |
+| Extract faces | `extract.log` | complete |
+| Train picture expert `pic1` | `runs/pic1.log` | paused before the first epoch ended, see above |
 
 Since 20:33 `ml/pipeline.ps1` runs every remaining training step by itself (`runs/pipeline.log`, `runs/<step>.log`).
 After a restart of the computer, start it again; finished steps are skipped. Live preview: `npm run dev --prefix web -- --port 5180`.
