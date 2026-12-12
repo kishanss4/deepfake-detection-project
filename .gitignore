@@ -1,16 +1,26 @@
-# Ignore Python virtual environments
+# Python
+.venv/
 venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
 
-# Ignore Node.js dependencies
+# Node
 node_modules/
+web/dist/
+.vercel/
 
-# Ignore OS-specific files
-.DS_Store
-Thumbs.db
-
-# Ignore log files
+# Data, checkpoints and logs (large, reproducible from ml/)
+/data/
+/datasets/
+/runs/
 *.log
 
-# Ignore model files (optional)
-*.h5
+# Left over from the first version of this project
+/backend/
+/frontend/
 
+# OS
+.DS_Store
+Thumbs.db
