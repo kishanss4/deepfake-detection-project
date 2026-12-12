@@ -1,5 +1,7 @@
 # Worklog
 
+Commits and pull requests carry only the repository owner's name. No co-author or tool lines.
+
 The live state of the rebuild, kept so that work can resume after any interruption.
 The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in [agents/](agents/).
 
@@ -24,6 +26,9 @@ Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<
 | All downloads | `data_download*.log` | complete |
 | Cut video clips | `clips.log` | 2,987 of 3,893, resumable |
 | Extract faces | `extract.log` | DeepGuard and THB done, CelebV-HQ 1,024 of 1,961, then xswap, DFF, GAN; resumable |
+
+Since 20:33 `ml/pipeline.ps1` runs every remaining training step by itself (`runs/pipeline.log`, `runs/<step>.log`).
+After a restart of the computer, start it again; finished steps are skipped. Live preview: `npm run dev --prefix web -- --port 5180`.
 
 ## Agents
 
