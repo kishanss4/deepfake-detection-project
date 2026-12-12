@@ -10,22 +10,30 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
 `powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
-1. Wait for `clips` (`clips.log`), then `tune_synthetic --name pic1` (GPU).
-2. `evaluate_synthetic pictures --run pic1`, once, when the choice is final.
-3. `motion embed --picture pic1`, `motion train --name motion1`, `evaluate_synthetic motion --run motion1`.
-4. Wait for `extract` (`extract.log`), then `dedupe`, `train --name face1` (GPU), `evaluate runs/face1/best.pt`.
-5. `export_onnx --synthetic pic1 --face face1 --motion motion1`, then rebuild and test the site.
-6. README, model card, roadmap status.
+`ml/pipeline.ps1` is running and does the training steps by itself: `pic1`, `embed`, `motion1`, then `dedupe` and `face1` once
+the face extraction is finished. Look at `runs/pipeline.log` (in the repository root, not in `ml/`) first. "all steps done"
+means go to step 1; "failed" names the log to read; if the computer was restarted, start the script again.
+
+1. `evaluate_synthetic pictures --run pic1`, once, when the choice is final.
+2. `evaluate_synthetic motion --run motion1`. Ship it only if it beats single frames.
+3. `evaluate runs/face1/best.pt`.
+4. If a number is weak, run experiments on validation data before touching the test data again.
+5. `export_onnx --synthetic pic1 --face face1 --motion motion1`, then rebuild and run `npm test` and `npm run e2e` in `web/`.
+6. SynthID pattern test, planned in [agents/reverse-synthid-review.md](agents/reverse-synthid-review.md).
+7. README, requirements file, model card, roadmap status.
+8. The first 11 commits of the branch still carry a co-author line. The owner wants only their own name; rewriting the
+   pushed branch needs their approval.
 
 `web/public/models/` currently holds an untrained placeholder for the face model. Do not commit it.
 
-## Jobs (12 December 2026, 20:20)
+## Jobs (12 December 2026, 20:55)
 
 | Job | Log | State |
 | --- | --- | --- |
 | All downloads | `data_download*.log` | complete |
-| Cut video clips | `clips.log` | 2,987 of 3,893, resumable |
-| Extract faces | `extract.log` | DeepGuard and THB done, CelebV-HQ 1,024 of 1,961, then xswap, DFF, GAN; resumable |
+| Cut video clips | `clips.log` | complete |
+| Extract faces | `extract.log` | everything but GAN done, GAN just started; resumable |
+| Train picture expert `pic1` | `runs/pic1.log` | started 20:53, no epoch finished yet |
 
 Since 20:33 `ml/pipeline.ps1` runs every remaining training step by itself (`runs/pipeline.log`, `runs/<step>.log`).
 After a restart of the computer, start it again; finished steps are skipped. Live preview: `npm run dev --prefix web -- --port 5180`.
@@ -36,10 +44,12 @@ After a restart of the computer, start it again; finished steps are skipped. Liv
 | --- | --- | --- | --- |
 | Watermark and metadata tests | Tests, fixtures, false-positive rates | [agents/watermark-metadata-tests.md](agents/watermark-metadata-tests.md) | done, committed, rerun by hand: 111 of 111 pass |
 
+No agent is running. The review of reverse-SynthID in [agents/reverse-synthid-review.md](agents/reverse-synthid-review.md) was done by hand.
+
 ## Done
 
 - Interface: start page, examination, live call, batch, accuracy; daylight and UV themes; phone layout. Looked at in Edge.
-- 132 web tests pass: metadata, watermarks, pixel parity with Python, verdict rules.
+- 133 web tests and 7 browser tests pass: metadata, watermarks, pixel parity with Python, verdict rules.
 - Watermark reader on 300 real photos: no false alarm.
 - A Sora video and FLUX and Z-Image pictures are recognised in the real browser app with the published starting weights.
 
