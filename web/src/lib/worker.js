@@ -67,7 +67,7 @@ const tasks = {
   },
 
   /** Score one picture or frame with every expert. */
-  async inspect({ models, image, thorough, watermark }) {
+  async inspect({ models, image, thorough, watermark, faceOnly }) {
     const out = { faces: [], views: [] };
     if (watermark) out.watermark = findWatermark(image);
 
@@ -81,6 +81,7 @@ const tasks = {
       }
     }
     out.facesTooSmall = faces.length - usable.length;
+    if (faceOnly) return out;
 
     const net = await session(models.synthetic, () => {});
     const views = thorough ? coveringViews(image) : [{ input: centreView(image), box: null }];
