@@ -25,6 +25,7 @@ from .paths import ROOT
 REPO = "https://huggingface.co/Thermostatic/community-forensics-low-quality-detector-2026-08/resolve/main/"
 WEIGHTS = ROOT / "models" / "aigen" / "lowq_model.safetensors"
 SHORT_EDGE, INPUT = 440, 384
+GRID = 24  # patches per side
 
 
 def fetch_weights() -> Path:
@@ -46,7 +47,10 @@ def view(image_bgr: np.ndarray) -> np.ndarray:
 
 
 class SyntheticNet(nn.Module):
-    """RGB 0..255 (N, 3, 384, 384) -> (logit, 384-d embedding)."""
+    """RGB 0..255 (N, 3, 384, 384) -> logit (N), embedding (N, 384), map (N, GRID * GRID).
+
+    The map holds one logit per 16 px patch: was this spot generated?
+    """
 
     def __init__(self, weights: Path | None = None):
         super().__init__()
@@ -56,8 +60,9 @@ class SyntheticNet(nn.Module):
         state = load_file(weights or fetch_weights())
         prefix = next(k for k in state if k.endswith("cls_token"))[: -len("cls_token")]
         self.vit.load_state_dict({k.removeprefix(prefix): v for k, v in state.items()})
+        self.patch = nn.Linear(self.vit.embed_dim, 1)  # trained by tune_synthetic.py
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         tokens = self.vit.forward_features((x - self.mean) / self.std)
         emb = self.vit.forward_head(tokens, pre_logits=True)
-        return self.vit.head(emb).squeeze(1), emb
+        return self.vit.head(emb).squeeze(1), emb, self.patch(tokens[:, 1:]).squeeze(2)
