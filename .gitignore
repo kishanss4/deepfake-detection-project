@@ -27,3 +27,6 @@ Thumbs.db
 
 # Third-party weights, fetched by ml
 /models/
+
+# Claude Code settings and skills stay on this machine
+/.claude/
