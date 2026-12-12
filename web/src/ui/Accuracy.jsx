@@ -1,0 +1,165 @@
+// Measured results, read from the same report files the training code writes.
+// Nothing on this page is typed in by hand.
+
+import { useEffect, useState } from 'react';
+import { percent } from './parts.jsx';
+
+const EXPERTS = {
+  synthetic: ['Generated pictures', 'Is the whole picture made by an image generator?'],
+  face: ['Manipulated faces', 'Was the face swapped, reenacted or repainted?'],
+  motion: ['Generated video', 'Do the frames and their motion come from a video generator?'],
+};
+
+const DAMAGE = {
+  jpeg_q50: 'Strong JPEG compression',
+  jpeg_q30: 'Very strong JPEG compression',
+  half_resolution: 'Shrunk to half size and back',
+  blur: 'Blurred',
+  noise: 'Added noise',
+};
+
+const readable = (name) => DAMAGE[name] ?? name.replaceAll('_', ' ');
+const auc = (v) => v.toFixed(3);
+
+/** One dot per generator between a coin flip (0.5) and perfect (1). */
+function Generators({ rows, series, caption }) {
+  const [hover, setHover] = useState(null);
+  if (!rows?.length) return null;
+  const sorted = [...rows].sort((a, b) => b.auc - a.auc);
+  return (
+    <figure className="dots">
+      <figcaption>{caption}</figcaption>
+      <div className="dots-axis" aria-hidden="true"><span>0.5 coin flip</span><span>1 perfect</span></div>
+      <ul>
+        {sorted.map((r) => {
+          const id = `${r.domain}/${r.generator}`;
+          return (
+            <li key={id} onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)}>
+              <span className="dots-name">{readable(r.generator)}</span>
+              <span className="dots-track"><i className={series} style={{ '--p': Math.max(0, (r.auc - 0.5) * 2) }} /></span>
+              <b>{auc(r.auc)}</b>
+              {hover === id && (
+                <span className="tip">
+                  Catches {percent(r.fake_recall)} of {r.n_fake} fakes, passes {percent(r.real_recall)} of {r.n_real} genuine files
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </figure>
+  );
+}
+
+function Expert({ id, report }) {
+  const [title, question] = EXPERTS[id];
+  const series = id === 'face' ? 'series-b' : 'series-a';
+  const rows = report
+    ? [['Generators it trained on, new files', report.test], ['Generators it never saw', report.unseen]].filter(([, r]) => r)
+    : [];
+  return (
+    <section className="panel" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <p>{question}</p>
+      {!report && <p className="quiet">Not measured yet. The numbers appear here once the evaluation has run, and not before.</p>}
+      {report && (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tested on</th>
+                  <th scope="col" className="number">Fakes caught</th>
+                  <th scope="col" className="number">Genuine files passed</th>
+                  <th scope="col" className="number">AUC</th>
+                  <th scope="col" className="number">Files</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([name, r]) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td className="number">{percent(r.fake_recall)}</td>
+                    <td className="number">{percent(r.real_recall)}</td>
+                    <td className="number">
+                      {auc(r.auc)}
+                      {r.auc_ci95 && <small>{auc(r.auc_ci95[0])} to {auc(r.auc_ci95[1])}</small>}
+                    </td>
+                    <td className="number">{(r.n_real + r.n_fake).toLocaleString('en')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="dots-pair">
+            <Generators rows={report.per_generator?.test} series={series} caption="Trained on, AUC" />
+            <Generators rows={report.per_generator?.unseen} series={series} caption="Never seen, AUC" />
+          </div>
+          {report.corrupted && (
+            <details className="more">
+              <summary>After compression and other damage</summary>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Copy</th>
+                      <th scope="col" className="number">Trained on, AUC</th>
+                      <th scope="col" className="number">Never seen, AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(report.corrupted).map(([name, r]) => (
+                      <tr key={name}>
+                        <th scope="row">{readable(name)}</th>
+                        <td className="number">{r.test ? auc(r.test.auc) : ''}</td>
+                        <td className="number">{r.unseen ? auc(r.unseen.auc) : ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Accuracy() {
+  const [reports, setReports] = useState(null);
+  useEffect(() => {
+    // Vite's dev server answers a missing file with the start page.
+    fetch('/models/reports.json')
+      .then((r) => (r.headers.get('content-type')?.includes('json') ? r.json() : {}))
+      .catch(() => ({}))
+      .then(setReports);
+  }, []);
+
+  return (
+    <div className="page">
+      <h1>How often is it wrong?</h1>
+      <p className="lead">
+        Every detector has blind spots. These are the measurements for this one, on files it never trained on. Look at the row
+        for generators it never saw: that is what tomorrow's fakes will be.
+      </p>
+      {reports && Object.keys(EXPERTS).map((id) => <Expert key={id} id={id} report={reports[id]} />)}
+      <section className="panel" aria-labelledby="auc-title">
+        <h2 id="auc-title">Reading the numbers</h2>
+        <p>
+          AUC is the chance that a random fake scores higher than a random genuine file: 0.5 is a coin flip, 1 is perfect. The
+          small range below it is the 95% interval.
+        </p>
+      </section>
+      <section className="panel" aria-labelledby="limits-title">
+        <h2 id="limits-title">What it cannot do</h2>
+        <dl className="tests">
+          <div><dt>Prove that something is real</dt><dd>“No signs found” means just that. Only a valid camera signature speaks for a file.</dd></div>
+          <div><dt>Read SynthID itself</dt><dd>Google has not published a decoder for pictures and videos. Underlight links to Google's detector and adds your answer to the case.</dd></div>
+          <div><dt>Catch every small edit</dt><dd>A removed person or a retouched object changes few pixels. The lamp may show it while the overall score stays low.</dd></div>
+          <div><dt>Judge the story</dt><dd>A genuine photo with a false caption passes every check here.</dd></div>
+        </dl>
+      </section>
+    </div>
+  );
+}

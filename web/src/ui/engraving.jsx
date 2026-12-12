@@ -2,6 +2,7 @@
 // banknote ornaments are.
 
 import { useId, useMemo } from 'react';
+import { engrave, inMask, MASK } from './portrait.js';
 
 const TAU = Math.PI * 2;
 
@@ -97,12 +98,55 @@ export function Microprint({ children }) {
   return <div className="microprint" aria-hidden="true">{`${children} `.repeat(Math.ceil(700 / (String(children).length + 1)))}</div>;
 }
 
-/** Keeps the lamp position of an element in CSS variables. */
-export function lampHandlers() {
+/**
+ * Keeps the lamp position in CSS variables, measured from the element itself or
+ * from a descendant, so the lamp can already approach from outside of it.
+ */
+export function lampHandlers(selector) {
   const move = (event) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty('--lamp-x', `${event.clientX - box.left}px`);
-    event.currentTarget.style.setProperty('--lamp-y', `${event.clientY - box.top}px`);
+    const lit = selector ? event.currentTarget.querySelector(selector) : event.currentTarget;
+    const box = lit.getBoundingClientRect();
+    lit.style.setProperty('--lamp-x', `${event.clientX - box.left}px`);
+    lit.style.setProperty('--lamp-y', `${event.clientY - box.top}px`);
   };
   return { onPointerMove: move, onPointerDown: move };
+}
+
+const inFrame = (x, y) => (x / 0.98) ** 2 + (y / 1.23) ** 2 < 1;
+
+/**
+ * The note on the start page. By daylight an ordinary engraved portrait; under
+ * the lamp it turns out that the face was cut by another hand.
+ */
+export function Note() {
+  const art = useMemo(() => ({
+    day: engrave({ keep: inFrame }),
+    head: engrave({ glow: true, keep: (x, y) => inFrame(x, y) && !inMask(x, y) }),
+    face: engrave({ glow: true, vertical: true, keep: inMask }),
+  }), []);
+  const oval = <ellipse rx="101" ry="126" className="note-oval" />;
+  return (
+    <div className="note" aria-hidden="true">
+      <div className="note-side note-day">
+        <Guilloche />
+        <svg viewBox="-104 -130 208 260" className="note-portrait"><path d={art.day} className="ink-main" />{oval}</svg>
+        <Rosette className="note-rosette" />
+        <Microprint>what you see is not always what was there</Microprint>
+        <Guilloche />
+      </div>
+      <div className="note-side note-uv">
+        <Guilloche />
+        <svg viewBox="-104 -130 208 260" className="note-portrait">
+          <path d={art.head} className="ink-main" />
+          <path d={art.face} className="ink-alien" />
+          <ellipse cx={MASK.cx * 100} cy={MASK.cy * 100 - 2} rx={MASK.rx * 100 + 2.5} ry={MASK.ry * 100 + 2.5} className="seam" />
+          {oval}
+        </svg>
+        <Rosette className="note-rosette" />
+        <Fibres count={46} seed={23} />
+        <Microprint>this face was put here by someone else</Microprint>
+        <Guilloche />
+      </div>
+    </div>
+  );
 }

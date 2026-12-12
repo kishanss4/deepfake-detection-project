@@ -4,7 +4,7 @@ import { caseFile } from '../lib/casefile.js';
 import { assess, examine, isVideo, stressTest } from '../lib/examine.js';
 import { readFrame, readImage } from '../lib/frames.js';
 import { probability } from '../lib/verdict.js';
-import { lampHandlers, Microprint, Rosette } from './engraving.jsx';
+import { lampHandlers, Microprint, Note, Rosette } from './engraving.jsx';
 import { BASIS, download, DropZone, fileSize, LEVELS, percent, Progress, Ruler, StatusMark } from './parts.jsx';
 import { Stage } from './Stage.jsx';
 
@@ -13,9 +13,8 @@ import { Stage } from './Stage.jsx';
 
 function Landing({ onFile, error }) {
   return (
-    <div className="landing" {...lampHandlers()}>
-      <div className="sheet">
-        <Rosette className="sheet-rosette" />
+    <div className="landing" {...lampHandlers('.note')}>
+      <div className="landing-copy">
         <h1>Hold it up to the light</h1>
         <p className="lead">
           Banknotes hide their proof where daylight cannot reach it. So do photos and videos. Drop one in to see who signed it,
@@ -27,16 +26,7 @@ function Landing({ onFile, error }) {
         {error && <p className="error" role="alert">{error}</p>}
         <p className="quiet">JPEG, PNG, WebP, AVIF, MP4, MOV or WebM. Nothing is uploaded: the checks run on this device.</p>
       </div>
-      {/* The same sheet under the lamp. Decoration: every word is repeated in the page. */}
-      <div className="sheet sheet-uv" aria-hidden="true">
-        <Rosette className="sheet-rosette" />
-        <p className="secret secret-1">Signature</p>
-        <p className="secret secret-2">Watermark</p>
-        <p className="secret secret-3">Seams</p>
-        <p className="secret secret-4">Motion</p>
-        <p className="secret secret-5">Labels</p>
-        <p className="secret secret-6">Pixels</p>
-      </div>
+      <Note />
     </div>
   );
 }
