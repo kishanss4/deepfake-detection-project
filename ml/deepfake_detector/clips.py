@@ -9,13 +9,16 @@ what is in the pictures.
 Frames are sampled like web/src/lib/frames.js (sampleTimes): 8 moments, and at
 each one two frames 0.12 s apart.
 
-Usage:  python -m deepfake_detector.clips [--workers 4]
+Progress is saved as it goes: run the same command again after an interruption.
+
+Usage:  python -m deepfake_detector.clips [--workers 3]
 Output: data/clips/frames.bin, data/clips/frames.parquet (one row per frame)
 """
 from __future__ import annotations
 
 import argparse
 import io
+import pickle
 import zlib
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
@@ -114,7 +117,7 @@ def process(clip: Clip) -> list[tuple[float, bytes]]:
     rng = np.random.default_rng(zlib.crc32(clip.media.encode()))
     try:
         if clip.variant < 0:
-            frames, times = read(clip.path)
+            frames, times = read(clip.path, length=12)
         else:
             total = duration_of(clip.path)
             length, fps, side = PROFILES[rng.integers(len(PROFILES))]
@@ -163,27 +166,46 @@ def clips() -> list[Clip]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
     CLIPS.mkdir(parents=True, exist_ok=True)
     todo = clips()
     if args.limit:
         todo = todo[:: max(1, len(todo) // args.limit)]
-    rows, offset = [], 0
-    with ProcessPoolExecutor(args.workers) as pool, (CLIPS / "frames.tmp").open("wb") as fh:
-        for n, (clip, frames) in enumerate(zip(todo, pool.map(process, todo, chunksize=2)), 1):
+    partial, state = CLIPS / "frames.tmp", CLIPS / "frames.state"
+    rows, done, offset = [], 0, 0
+    if partial.exists() and state.exists():
+        rows, done, offset = pickle.loads(state.read_bytes())
+        print(f"continuing after {done} clips", flush=True)
+    with ProcessPoolExecutor(args.workers) as pool, partial.open("r+b" if done else "wb") as fh:
+        fh.truncate(offset)
+        fh.seek(offset)
+        def keep(clip: Clip, frames: list[tuple[float, bytes]]) -> None:
+            nonlocal offset
             for index, (t, buf) in enumerate(frames):
                 fh.write(buf)
                 rows.append({"offset": offset, "length": len(buf), "label": clip.label, "generator": clip.generator,
                              "split": clip.split, "group": clip.group, "media": clip.media, "variant": clip.variant,
                              "index": index, "time": t})
                 offset += len(buf)
-            if n % 100 == 0:
-                print(f"{n}/{len(todo)} clips, {offset / 1e6:.0f} MB", flush=True)
+
+        for start in range(done, len(todo), 48):  # in small groups, so finished clips do not pile up in memory
+            group = todo[start : start + 48]
+            for clip, frames in zip(group, pool.map(process, group)):
+                keep(clip, frames)
+            fh.flush()
+            state.with_suffix(".new").write_bytes(pickle.dumps((rows, start + len(group), offset)))
+            state.with_suffix(".new").replace(state)
+            print(f"{start + len(group)}/{len(todo)} clips, {offset / 1e6:.0f} MB", flush=True)
+        have = {r["media"] for r in rows}
+        for clip in [c for c in todo if c.media not in have]:  # mostly out of memory: again, one at a time
+            print(f"second try: {clip.media}", flush=True)
+            keep(clip, process(clip))
     (CLIPS / "frames.tmp").replace(CLIPS / "frames.bin")
     df = pd.DataFrame(rows)
     df.to_parquet(CLIPS / "frames.parquet")
+    state.unlink()
     for key, count in sorted(Counter((r.split, r.generator, r.variant < 0) for r in df[df["index"] == 0].itertuples()).items()):
         print("   ", *key, count)
 

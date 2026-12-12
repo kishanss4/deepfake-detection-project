@@ -5,27 +5,38 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 
 ## Resume here
 
-1. Finish the interface: `web/src/ui/style.css`, `web/src/ui/Accuracy.jsx`, then build and look at it in a browser.
-2. When THB and CelebV-HQ are complete: `extract`, `dedupe`, `train`, `evaluate` (all `python -m deepfake_detector.<name>` from `ml/`).
-3. Full DailyBench evaluation of the AI-picture expert; it raises too many false alarms at its default threshold.
-4. `motion.py`, `export_onnx.py`, parity tests, `vercel.json`, README.
+Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
+`powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
-## Running jobs (12 December 2026, 14:05)
+1. Wait for `clips` (`clips.log`), then `tune_synthetic --name pic1` (GPU).
+2. `evaluate_synthetic pictures --run pic1`, once, when the choice is final.
+3. `motion embed --picture pic1`, `motion train --name motion1`, `evaluate_synthetic motion --run motion1`.
+4. Wait for `extract` (`extract.log`), then `dedupe`, `train --name face1` (GPU), `evaluate runs/face1/best.pt`.
+5. `export_onnx --synthetic pic1 --face face1 --motion motion1`, then rebuild and test the site.
+6. README, model card, roadmap status.
 
-| Job | Command (from `ml/`) | Log | State |
-| --- | --- | --- | --- |
-| Talking heads and the rest | `download thb celebvhq deepguard xswap gan dff` | `data_download.log` | THB 1963 of 2997 files |
-| GAN images | `download dff gan` | `data_download2.log` | DFF complete, GAN running |
-| AI pictures | `download_synthetic aiimage` | `data_download3.log` | more than half of the sample |
-| AI videos | `download_synthetic aivideo` | `data_download4.log` | starts when AI pictures finish |
+`web/public/models/` currently holds an untrained placeholder for the face model. Do not commit it.
 
-Downloads resume: running the same command again continues where it stopped.
+## Jobs (12 December 2026, 20:20)
+
+| Job | Log | State |
+| --- | --- | --- |
+| All downloads | `data_download*.log` | complete |
+| Cut video clips | `clips.log` | 2,987 of 3,893, resumable |
+| Extract faces | `extract.log` | DeepGuard and THB done, CelebV-HQ 1,024 of 1,961, then xswap, DFF, GAN; resumable |
 
 ## Agents
 
-| Agent | Task | Result file | State |
+| Agent | Task | Result | State |
 | --- | --- | --- | --- |
-| Watermark and metadata tests | Tests, fixtures, false-positive rates | [agents/watermark-metadata-tests.md](agents/watermark-metadata-tests.md) | running |
+| Watermark and metadata tests | Tests, fixtures, false-positive rates | [agents/watermark-metadata-tests.md](agents/watermark-metadata-tests.md) | done, committed, rerun by hand: 111 of 111 pass |
+
+## Done
+
+- Interface: start page, examination, live call, batch, accuracy; daylight and UV themes; phone layout. Looked at in Edge.
+- 132 web tests pass: metadata, watermarks, pixel parity with Python, verdict rules.
+- Watermark reader on 300 real photos: no false alarm.
+- A Sora video and FLUX and Z-Image pictures are recognised in the real browser app with the published starting weights.
 
 ## Measured so far
 
@@ -37,8 +48,17 @@ Preliminary, small samples (27 to 52 real pictures per generator), not to be quo
 
 At the model's default threshold only 68 to 90 % of real pictures pass, so it needs calibration.
 
+Shrinking the picture model: 8-bit weights changed 2 of 40 verdicts for 25 % less time; half-precision storage halves the
+download with a largest logit difference of 0.013. The second one is used.
+
 ## Learned the hard way
 
-- On the GTX 1650, train in plain fp32 with the default memory layout (156 images/s). Half precision with channels_last is eight times slower, and EfficientNet-B0 gives NaN in half precision.
+- On the GTX 1650, train in plain fp32 with the default memory layout (156 images/s). Half precision with channels_last is
+  eight times slower, and EfficientNet-B0 gives NaN in half precision.
+- 16 GB of memory carry about 6 worker processes. With 9, Windows killed one and the whole pool died.
+- The published data sets give the answer away: in DailyBench real photos are 512 px and fakes up to 1056 px; in AIGVDBench
+  real clips are 1080p at 30 fps and fakes mostly 8 to 24 fps. `pictures.py` and `clips.py` equalise both classes first.
+- The same prompt appears under several generators. Fakes of held-out generators are dropped if their prompt was trained on.
+- ONNX Runtime Web starts its threads from the script it lives in. Bundled, that is our own worker, and loading hangs
+  without an error. Its loader must stay a separate file (`web/src/lib/worker.js`).
 - The FLUX watermark is 46 bits long, not 48: leading zeros are dropped upstream.
-- Real videos in AIGVDBench are about 20 times larger than the fakes. Re-encode them all the same way before training, or the model learns the file size.
