@@ -44,6 +44,14 @@ test('a contradiction with a camera signature is pointed out', () => {
   assert.match(v.reason, /contradicts the camera signature/);
 });
 
+test('a broken signature is never a clean result, and an alarmed model still wins', () => {
+  const broken = { id: 'credentials', direction: 'broken', basis: 'signed', status: 'found', finding: 'changed.' };
+  assert.equal(decide([broken, model('picture', 0.01)]).headline, 'Changed after signing');
+  assert.equal(decide([broken, model('picture', 0.01)]).level, 'unclear');
+  assert.equal(decide([broken]).level, 'unclear');
+  assert.equal(decide([broken, model('picture', 0.97)]).level, 'likely');
+});
+
 test('nothing found never reads as proof', () => {
   const v = decide([clean, model('picture', 0.05)]);
   assert.equal(v.level, 'clear');

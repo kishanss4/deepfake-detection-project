@@ -35,7 +35,7 @@ const HEADLINES = {
 
 /**
  * @param {Array<{id, status, direction, basis, strength, p?, finding}>} evidence
- *   direction: "generated" | "manipulated" | "camera" | null
+ *   direction: "generated" | "manipulated" | "camera" | "broken" | null
  *   basis:     "signed" | "embedded" | "claimed" | "statistical" | "user"
  * @returns {{ level, kind, headline, reason, decidedBy, p }}
  *   level: "proven" | "likely" | "leaning" | "unclear" | "clear" | "captured"
@@ -62,7 +62,12 @@ export function decide(evidence) {
   // 2. Calibrated models. Either one is enough: a swapped face sits in an
   //    otherwise genuine video, so averaging the two would hide it.
   const models = evidence.filter((e) => e.basis === 'statistical' && typeof e.p === 'number').sort((a, b) => b.p - a.p);
+  const broken = found.find((e) => e.direction === 'broken');
   const captured = found.find((e) => e.basis === 'signed' && e.direction === 'camera');
+  // Models that see nothing cannot outweigh a seal that was broken.
+  if (broken && !(models[0]?.p >= LEANING)) {
+    return { level: 'unclear', kind: null, headline: 'Changed after signing', reason: `${broken.finding} What was changed cannot be told from the signature.`, decidedBy: [broken.id], p: models[0]?.p ?? null };
+  }
   if (!models.length) {
     return captured
       ? { level: 'captured', kind: null, headline: 'Signed by a camera', reason: captured.finding, decidedBy: [captured.id], p: null }

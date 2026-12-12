@@ -31,16 +31,20 @@ function credentialEvidence(c) {
   ];
   if (!c.valid) {
     return {
-      ...base, status: 'found', direction: null, basis: 'signed', details,
+      ...base, status: 'found', direction: 'broken', basis: 'signed', details,
       finding: 'The signature does not match the file: it was changed after signing.',
     };
   }
-  // A lie about being AI-made helps nobody, so any valid signature will do.
-  // A claim to be a camera is worth forging, so it has to be trusted.
+  // Anyone can make a certificate and sign. Both lies are worth telling: "a
+  // camera took this" to pass off a fake, and "AI made this" to discredit a
+  // genuine recording. So only signers on the official list count as proof.
   if (c.kind === 'generated' || c.kind === 'manipulated') {
+    const how = `${c.kind === 'generated' ? 'made' : 'edited'} with AI`;
     return {
-      ...base, status: 'found', direction: c.kind, basis: 'signed', details,
-      finding: `${c.signer} signed this file as ${c.kind === 'generated' ? 'made' : 'edited'} with AI.`,
+      ...base, status: 'found', direction: c.kind, basis: c.trusted ? 'signed' : 'claimed', details,
+      finding: c.trusted
+        ? `${c.signer} signed this file as ${how}.`
+        : `The file says it was ${how}. Its signer, ${c.signer}, is not on the official trust list, so this is a claim and not proof.`,
     };
   }
   if (c.kind === 'camera' && c.trusted) {

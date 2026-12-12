@@ -21,6 +21,16 @@ the products built on them.
 | M12 | Live check | planned | end-to-end test with a fake camera |
 | M15 | Accuracy page | planned | reads `reports/` |
 | M7 | Voice expert | planned, after the above | `reports/voice/` |
+| M16 | AI-written text (requested 12 December 2026) | planned, after the above | `reports/text/` |
+
+## M16: AI-written text
+
+Text carries far less evidence than a picture, and wrong accusations hurt people. It ships only if the measurements allow it:
+
+- Fakes from several model families, including paraphrased and lightly edited text. Samples written by Claude are one family, not the test.
+- Human writing from before 2022, and from people who write English as a second language, measured separately.
+- The deciding number is the share of human texts that are accused, with its interval. Short texts get "not enough to go on".
+- SynthID for text has a published decoder, but reading Gemini's mark needs Google's keys, so that stays with Google's own detector.
 
 ## Later
 
