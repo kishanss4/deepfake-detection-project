@@ -10,12 +10,13 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
 `powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
-**Paused on 12 December, 21:15, because of the laptop.** Minutes after training began, its firmware cut the GPU to 300 MHz and
-8 W (of 1785 MHz) and the CPU to a third of its speed, and kept it there at 55 C with hardly any load and in Performance mode.
-The owner hears no fans. Do not train until `nvidia-smi --query-gpu=clocks.sm,power.draw,temperature.gpu --format=csv` shows
-more than about 1000 MHz under load and the fans turn.
+**Paused on 12 December: the laptop overheats. Do not restart training on it before its cooling is fixed.** After a full power
+reset the speed was normal again. In a second run (23:25) the GPU went from 73 C to 88.5 C within about three minutes of work at
+under 50 W; then the firmware cut it to 300 MHz and 10 W, and the whole laptop lagged. In the first run the same slowdown lasted
+until the laptop was switched off. Either clean or repair the fans, or train on a cloud GPU. `runs/pic1/best.pt` holds the
+starting weights only: no epoch has finished.
 
-Then run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
+With working cooling, run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
 `embed`, `motion1`, a quick check of `extract`, `dedupe`, `face1`. Follow `runs/pipeline.log` in the repository root.
 "all steps done" means go to step 1; "failed" names the log to read.
 
