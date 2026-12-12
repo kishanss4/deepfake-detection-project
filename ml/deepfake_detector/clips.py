@@ -175,6 +175,8 @@ def main() -> None:
         todo = todo[:: max(1, len(todo) // args.limit)]
     partial, state = CLIPS / "frames.tmp", CLIPS / "frames.state"
     rows, done, offset = [], 0, 0
+    if (CLIPS / "frames.parquet").exists() and not state.exists():
+        return print("complete; delete data/clips to start over")
     if partial.exists() and state.exists():
         rows, done, offset = pickle.loads(state.read_bytes())
         print(f"continuing after {done} clips", flush=True)

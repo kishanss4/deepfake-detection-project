@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import zipfile
 import zlib
+from collections import namedtuple
 from pathlib import Path
 
 import cv2
@@ -30,6 +31,13 @@ from .synthetic import GRID, INPUT, SHORT_EDGE, view
 
 HELD_OUT = {"flux2", "gpt_image2", "nano_banana2", "edit_flux2_klein", "edit_gpt_image2", "edit_nano_banana2"}
 BREADTH = 300  # pictures per class and old source, see `breadth`
+COLUMNS = ["path", "offset", "length", "label", "domain", "generator", "split", "group", "media"]
+Row = namedtuple("Row", COLUMNS)
+
+
+def rows_of(df: pd.DataFrame) -> list[Row]:
+    """Plain tuples: Windows cannot send the ones of DataFrame.itertuples to worker processes."""
+    return [Row(*r) for r in df[COLUMNS].itertuples(index=False, name=None)]
 
 
 def rng_for(name: str) -> np.random.Generator:
@@ -61,8 +69,7 @@ def video_frames(raw_files: bool = False) -> pd.DataFrame:
     """Frames of the equalised clips, or of the files as published."""
     df = pd.read_parquet(CLIPS / "frames.parquet")
     df = df[(df["variant"] < 0) == raw_files]
-    return df.assign(path=str(CLIPS / "frames.bin"), domain="video")[
-        ["path", "offset", "length", "label", "domain", "generator", "split", "group", "media"]]
+    return df.assign(path=str(CLIPS / "frames.bin"), domain="video")[COLUMNS]
 
 
 def breadth() -> pd.DataFrame:
@@ -203,7 +210,7 @@ class TrainPictures(Dataset):
         self.pools: dict[int, list[list]] = {}
         for label in (0, 1):
             part = df[df["label"] == label]
-            self.pools[label] = [list(g.itertuples(index=False)) for _, g in part.groupby(["domain", "generator"])]
+            self.pools[label] = [rows_of(g) for _, g in part.groupby(["domain", "generator"])]
 
     def __len__(self) -> int:
         return self.draws
@@ -230,9 +237,9 @@ class Collages(Dataset):
     """A fixed set of photos with a generated region, to measure the map. Yields picture and patch cover."""
 
     def __init__(self, df: pd.DataFrame, n: int = 300):
-        self.real = list(df[df["label"] == 0].itertuples(index=False))
+        self.real = rows_of(df[df["label"] == 0])
         fakes = df[df["label"] == 1].sample(frac=1, random_state=0)
-        self.fake = list(fakes.groupby("generator").head(-(-n // fakes["generator"].nunique())).itertuples(index=False))[:n]
+        self.fake = rows_of(fakes.groupby("generator").head(-(-n // fakes["generator"].nunique())))[:n]
 
     def __len__(self) -> int:
         return len(self.fake)
@@ -251,7 +258,7 @@ class EvalPictures(Dataset):
     """Each picture once. `change` is applied after both classes were equalised."""
 
     def __init__(self, df: pd.DataFrame, change=repost):
-        self.rows, self.change = list(df.itertuples(index=False)), change
+        self.rows, self.change = rows_of(df), change
 
     def __len__(self) -> int:
         return len(self.rows)

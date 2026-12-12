@@ -66,7 +66,7 @@ export function Batch({ openFile }) {
                   return (
                     <tr key={`${r.file.name}-${i}`} className={`tone-${tone}`}>
                       <td className="result">{Icon && <Icon size={18} aria-hidden />} {r.error ? 'Could not check' : r.verdict.headline}</td>
-                      <th scope="row">{r.file.name}<small>{isVideo(r.file) ? 'Video' : 'Picture'}</small></th>
+                      <th scope="row">{r.file.name}{!r.error && <small>{isVideo(r.file) ? 'Video' : 'Picture'}</small>}</th>
                       <td>{r.error ?? r.verdict.reason}</td>
                       <td className="number">{typeof r.verdict?.p === 'number' ? percent(r.verdict.p) : ''}</td>
                       <td>{!r.error && <button type="button" className="button" onClick={() => openFile(r.file)} aria-label={`Examine ${r.file.name}`}>Examine</button>}</td>

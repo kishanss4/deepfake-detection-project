@@ -73,8 +73,9 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--amp", action="store_true",
                     help="float16 autocast. Leave off on GTX 16-series cards: there it is 2-8x slower and can give NaN")
-    ap.add_argument("--resume", action="store_true", help="continue from runs/<name>/last.pt")
+    ap.add_argument("--resume", action="store_true", help="continue from runs/<name>/last.pt, if there is one")
     args = ap.parse_args()
+    args.resume = args.resume and (RUNS / args.name / "last.pt").exists()
 
     torch.manual_seed(0)
     torch.backends.cudnn.benchmark = True

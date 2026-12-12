@@ -261,6 +261,9 @@ def main() -> None:
     args = ap.parse_args()
     with ProcessPoolExecutor(args.workers) as pool:
         for name in args.names or SOURCES:
+            if (FACES / f"{name}.parquet").exists() and not args.names:
+                print(f"[{name}] is complete; name it to extract it again", flush=True)
+                continue
             run(name, pool, args.limit)
 
 
