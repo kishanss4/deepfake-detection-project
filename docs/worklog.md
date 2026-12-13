@@ -47,7 +47,9 @@ Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. 
 7. README, requirements file, model card, roadmap status.
 8. Voice in the web app (M7): `web/src/lib/voice.js` (decode, 16 kHz, speech finder, windows like `voice.py`), a worker task, audio files
    on the examine page, an evidence row, verdict rules, the accuracy page, tests. The model must be below 100 MB in one file
-   (limit of GitHub) and loads only when there is speech. `to_onnx(bits=...)` in `export_onnx.py` is the start of that; not tested yet.
+   (limit of GitHub) and loads only when there is speech. `to_onnx(bits=4)` in `export_onnx.py` (needs the package
+   `onnx_ir`) gave 75.8 MB instead of 203.6 MB for 7 layers, and under 0.9 s per window on this laptop outside the browser. Its effect
+   on real verdicts is unknown until `voice1` is trained: the test used an untrained head.
 
 `web/public/models/` currently holds an untrained placeholder for the face model. Do not commit it.
 

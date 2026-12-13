@@ -32,10 +32,16 @@ YUNET = ASSETS / "face_detection_yunet_2023mar.onnx"
 OPSET = 17
 
 
-def to_onnx(net: torch.nn.Module, example: torch.Tensor, outputs: list[str], path: Path, dynamic=None) -> None:
+def to_onnx(net: torch.nn.Module, example: torch.Tensor, outputs: list[str], path: Path, dynamic=None, bits: int | None = None) -> None:
+    """bits: store the large matrices as 4 or 8 bit integers, which the runtime multiplies without widening them."""
     torch.onnx.export(net.eval().cpu(), (example,), str(path), input_names=["input"], output_names=outputs,
                       opset_version=OPSET, dynamic_axes=dynamic, dynamo=False)
     model = onnx.load(str(path))
+    if bits:
+        from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
+        small = MatMulNBitsQuantizer(model, bits=bits, block_size=32, is_symmetric=True, accuracy_level=4)
+        small.process()
+        model = small.model.model
     casts = []
     for tensor in model.graph.initializer:
         if tensor.data_type == TensorProto.FLOAT and np.prod(tensor.dims) > 64:
