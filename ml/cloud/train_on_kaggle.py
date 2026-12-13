@@ -52,6 +52,10 @@ def rebuild() -> None:
                 dst.symlink_to(src)
             except OSError:  # Windows, when testing this script there
                 os.link(src, dst)
+    keep_results()
+
+
+def keep_results() -> None:
     runs = OUTPUT / "runs"  # in the output folder, so that Kaggle keeps it
     runs.mkdir(parents=True, exist_ok=True)
     if not (WORK / "runs").exists():
@@ -112,7 +116,7 @@ def main() -> None:
         sys.exit("No GPU. Choose GPU T4 under Settings, Accelerator.")
     print(torch.cuda.get_device_name(0), "torch", torch.__version__, "cpus", os.cpu_count(), flush=True)
     torch.ones(8, device="cuda").sum().item()  # fails at once if this torch does not support the card
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "timm==1.0.32"], check=False)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "timm==1.0.32", "onnxruntime", "av"], check=False)
     worked: dict[str, bool] = {}
     for name, (args, needs) in STEPS.items():
         worked[name] = all(worked.get(n) for n in needs) and run(name, args)

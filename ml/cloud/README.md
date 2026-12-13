@@ -10,3 +10,8 @@ data set and the notebook **private**.
 5. When it has finished, download the output and put its `runs` folder into this repository.
 
 After a change of code only: `pack.py --code-only`, then upload `code.pack` as a new version of the data set.
+
+## Voice expert
+
+`ml/cloud/voice.ipynb` needs no data set: it fetches this public repository and the public speech data by itself. Import it,
+set the accelerator to GPU T4 x2 and the internet to on, then Save & Run All.
