@@ -20,7 +20,7 @@ starting weights only: no epoch has finished.
 `ml/cloud/underlight.ipynb`; steps in [ml/cloud/README.md](../ml/cloud/README.md). A miniature run of all five steps, the rebuilt
 data (identical to the original) and stopping and continuing were tested on 13 December, on the CPU only. Not tested: Kaggle itself.
 Microsoft Defender blocks `kaggle.exe` on this PC by rule, so upload in the browser; do not work around it.
-When the notebook is finished, put its `runs` folder here and go to step 1.
+Started by the owner on 13 December as version 1 with GPU T4 x2; last seen queued. When it is finished, put its `runs` folder here and go to step 1.
 
 Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
 `embed`, `motion1`, a quick check of `extract`, `dedupe`, `face1`. Follow `runs/pipeline.log` in the repository root.
@@ -31,7 +31,7 @@ Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. 
 3. `evaluate runs/face1/best.pt`.
 4. If a number is weak, run experiments on validation data before touching the test data again.
 5. `export_onnx --synthetic pic1 --face face1 --motion motion1`, then rebuild and run `npm test` and `npm run e2e` in `web/`.
-6. SynthID pattern test, planned in [agents/reverse-synthid-review.md](agents/reverse-synthid-review.md).
+6. GPT Image 2 pattern ([01-research.md](01-research.md), section 5): position search, fresh ChatGPT pictures, then a reader in the app.
 7. README, requirements file, model card, roadmap status.
 8. The first 11 commits of the branch still carry a co-author line. The owner wants only their own name; rewriting the
    pushed branch needs their approval.

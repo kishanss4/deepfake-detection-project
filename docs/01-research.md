@@ -85,15 +85,43 @@ SynthID is Google DeepMind's invisible watermark. Partners now include
 - **Anyone can check a file by hand** at Google's [SynthID Detector](https://synthid.com/)
   (image, video, audio), which since [10 December 2026](https://blog.google/innovation-and-ai/technology/ai/new-updates-to-synthid-detector/)
   also reads C2PA credentials.
+- **OpenAI has its own checker**, [openai.com/verify](https://openai.com/verify), since it
+  [adopted SynthID](https://openai.com/index/advancing-content-provenance) (announced 19 May 2026). It reads only OpenAI's
+  mark. Its [Content Provenance API](https://help.openai.com/en/articles/8912793) is free within limits, but excludes general
+  business use and needs a key, which a static site cannot keep secret.
 - **There is no public API or published decoder for the pixel watermark.**
   Google Cloud's new [Verify AI API](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/ai-content-detection)
   is allow-list only, handles images only, and its documentation lists a
   likelihood level and C2PA results. It does not mention SynthID.
 
-A button here that claimed to "detect SynthID" locally would be made up. What we
-do instead: tell the user when a file's signed credentials name a company that
+A button here that claimed to "detect SynthID" locally would be made up. What the
+app does instead: tell the user when a file's signed credentials name a company that
 uses SynthID, send them to the official detector, and record the result in the
 case file as a check the user performed.
+
+### A fixed pattern in GPT Image 2 pictures (own measurement, 13 December 2026)
+
+Inspired by the claim of [reverse-SynthID](https://github.com/aloshdenny/reverse-SynthID) that the mark has the same phase in
+every picture; no code or data of that project was used. Scripts: `ml/studies/`. Data: DailyBench, 1024 x 1024 pictures.
+
+| | Result |
+|---|---|
+| GPT Image 2 pictures found (520, each scored by a template that never saw its source) | 93.8 % |
+| the same after JPEG quality 30 / shrinking to 720 px / to 384 px | 92.1 % / 92.3 % / 81.9 % |
+| False alarms on 1,762 real photos | 0, highest 3.2 with the limit at 5 |
+| False alarms on 1,512 pictures of eight other sets of generated pictures | 0, highest 3.3 |
+| After moving the picture by 8 px, or cutting off a 5 % border | 0 % |
+| Nano Banana 2, where the claim came from | 2 % found at 0.5 % false alarms: not usable |
+
+(Brightness only, 30,000 frequencies, 60 to 280 cycles per picture.) What this does not show:
+
+- **Whether the pattern is SynthID.** OpenAI says its pictures carry it, and the pattern looks like noise rather than a grid.
+  A habit of the generator would look similar. Checking some of these pictures at openai.com/verify would help to tell.
+- That it holds outside DailyBench: one source, one size. The real photos were 512 px and had to be enlarged.
+- Anything about a picture in which it is not found.
+
+Next: search for the position, so that cropping is tolerated; test fresh pictures from ChatGPT; then a reader in the app, named
+"pattern of GPT Image 2", not "SynthID".
 
 What *can* be decoded locally is the open watermark that the Stable Diffusion,
 SDXL and FLUX reference code embeds. We do that.

@@ -1,8 +1,8 @@
 # What we can learn from reverse-SynthID
 
 Read on 12 December 2026: <https://github.com/aloshdenny/reverse-SynthID> (README, issue titles, file list) and the C port
-<https://github.com/hackerfactor/reverse-SynthID-C> (README). Nothing was run and nothing was copied. The test below has not
-been done yet.
+<https://github.com/hackerfactor/reverse-SynthID-C> (README). Nothing was run and nothing was copied. The test below was
+done on 13 December with an unexpected outcome: see [01-research.md](../01-research.md), section 5.
 
 ## What it claims
 
