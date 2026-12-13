@@ -20,7 +20,19 @@ starting weights only: no epoch has finished.
 `ml/cloud/underlight.ipynb`; steps in [ml/cloud/README.md](../ml/cloud/README.md). A miniature run of all five steps, the rebuilt
 data (identical to the original) and stopping and continuing were tested on 13 December, on the CPU only. Not tested: Kaggle itself.
 Microsoft Defender blocks `kaggle.exe` on this PC by rule, so upload in the browser; do not work around it.
-Started by the owner on 13 December as version 1 with GPU T4 x2; last seen queued. When it is finished, put its `runs` folder here and go to step 1.
+
+Two private notebooks were started on 13 December, both with GPU T4 x2 and internet on. They run on Kaggle's servers, with no
+browser open. Each stops by itself after 11 hours; the weekly allowance is 30 hours.
+
+| Notebook | Trains | State when last seen |
+| --- | --- | --- |
+| [notebook26b3f8d129](https://www.kaggle.com/code/kishanss1804/notebook26b3f8d129), version 4 | `pic1`, `embed`, `motion1`, `dedupe`, `face1` | running; `pic1` at step 300 of 4000, 24 pictures/s, loss 1.26 to 0.95 |
+| [notebook8fd755b79d](https://www.kaggle.com/code/kishanss1804/notebook8fd755b79d), version 1 | voice: `voice_data`, `voice_probe`, `voice1`, `voice_eval` | queued |
+
+Versions 1 to 3 of the first one failed because Kaggle lacks onnxruntime. **"Successfully ran" only means that the notebook ended**: read
+the last lines of its log, which say "ready" or "NOT READY" for each model. The plain `/log` page shows the last finished version; a
+running one is under "View Active Events". When a run is finished, download its Output and put the `runs` folder (and `reports` of the
+voice run) into the repository root, then go to step 1.
 
 Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. It does the rest by itself: `pic1` (from the beginning, no epoch was finished),
 `embed`, `motion1`, a quick check of `extract`, `dedupe`, `face1`. Follow `runs/pipeline.log` in the repository root.
@@ -33,8 +45,9 @@ Alternative, only with working cooling: run `powershell -File ml/pipeline.ps1`. 
 5. `export_onnx --synthetic pic1 --face face1 --motion motion1`, then rebuild and run `npm test` and `npm run e2e` in `web/`.
 6. GPT Image 2 pattern ([01-research.md](01-research.md), section 5): position search, fresh ChatGPT pictures, then a reader in the app.
 7. README, requirements file, model card, roadmap status.
-8. The first 11 commits of the branch still carry a co-author line. The owner wants only their own name; rewriting the
-   pushed branch needs their approval.
+8. Voice in the web app (M7): `web/src/lib/voice.js` (decode, 16 kHz, speech finder, windows like `voice.py`), a worker task, audio files
+   on the examine page, an evidence row, verdict rules, the accuracy page, tests. The model must be below 100 MB in one file
+   (limit of GitHub) and loads only when there is speech. `to_onnx(bits=...)` in `export_onnx.py` is the start of that; not tested yet.
 
 `web/public/models/` currently holds an untrained placeholder for the face model. Do not commit it.
 
