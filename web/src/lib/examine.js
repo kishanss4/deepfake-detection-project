@@ -98,14 +98,14 @@ function watermarkEvidence(w) {
 export function synthIdEvidence(answer, credentials) {
   const base = {
     id: 'synthid',
-    title: 'Google SynthID',
-    limits: 'Google publishes no way to read this watermark in another app, so you run the check and record the answer here.',
+    title: 'SynthID watermark',
+    limits: 'Only Google and OpenAI can read this watermark, each in its own pictures. So you run the check and record the answer here. Finding none proves nothing: other tools do not use it, and heavy editing can remove it.',
   };
   const hint = credentials?.usesSynthId ? ` The credentials name ${credentials.signer}, which uses SynthID, so this check is worth running.` : '';
   if (answer === 'found') {
-    return { ...base, status: 'found', direction: 'generated', basis: 'user', finding: "You recorded that Google's detector found a SynthID watermark." };
+    return { ...base, status: 'found', direction: 'generated', basis: 'user', finding: 'You recorded that an official checker found a SynthID watermark.' };
   }
-  if (answer === 'none') return { ...base, status: 'clean', finding: "You recorded that Google's detector found no SynthID watermark." };
+  if (answer === 'none') return { ...base, status: 'clean', finding: 'You recorded that the official checkers found no SynthID watermark.' };
   return { ...base, status: 'todo', finding: `Not checked yet.${hint}` };
 }
 

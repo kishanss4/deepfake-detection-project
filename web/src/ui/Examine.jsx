@@ -101,18 +101,24 @@ function Filmstrip({ record, selected, onSelect }) {
 function SynthIdCheck({ answer, onAnswer }) {
   return (
     <div className="synthid">
-      <a className="button" href="https://synthid.com/" target="_blank" rel="noreferrer">
-        Open Google's detector <ExternalLink size={15} aria-hidden />
-      </a>
+      <p>Google and OpenAI both hide SynthID in their pictures, and each has its own checker. For a ChatGPT picture, use OpenAI's.</p>
+      <div className="synthid-links">
+        <a className="button" href="https://synthid.com/" target="_blank" rel="noreferrer">
+          Open Google's checker <ExternalLink size={15} aria-hidden />
+        </a>
+        <a className="button" href="https://openai.com/verify" target="_blank" rel="noreferrer">
+          Open OpenAI's checker <ExternalLink size={15} aria-hidden />
+        </a>
+      </div>
       <fieldset>
-        <legend>What did it say?</legend>
+        <legend>What did they say?</legend>
         {[['found', 'Watermark found'], ['none', 'None found'], [null, 'Not checked']].map(([value, label]) => (
           <label key={label}>
             <input type="radio" name="synthid" checked={answer === value} onChange={() => onAnswer(value)} /> {label}
           </label>
         ))}
       </fieldset>
-      <p className="quiet">Google's site receives the file you give it. This page does not send it.</p>
+      <p className="quiet">Those sites receive the file you give them. This page does not send it.</p>
     </div>
   );
 }

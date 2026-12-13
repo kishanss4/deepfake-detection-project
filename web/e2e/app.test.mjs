@@ -50,7 +50,7 @@ test('a picture gets a verdict, a fingerprint and a complete case file', async (
 });
 
 test('the answer from the SynthID site enters the verdict', async () => {
-  await page.click('text=Google SynthID');
+  await page.click('text=SynthID watermark');
   await page.click('text=Watermark found');
   assert.equal(await plain('#verdict-title'), 'AI-generated');
 });

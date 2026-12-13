@@ -155,7 +155,7 @@ export function Accuracy() {
         <h2 id="limits-title">What it cannot do</h2>
         <dl className="tests">
           <div><dt>Prove that something is real</dt><dd>“No signs found” means just that. Only a valid camera signature speaks for a file.</dd></div>
-          <div><dt>Read SynthID itself</dt><dd>Google has not published a decoder for pictures and videos. Underlight links to Google's detector and adds your answer to the case.</dd></div>
+          <div><dt>Read SynthID itself</dt><dd>Google has not published a decoder for pictures and videos. Underlight links to the checkers of Google and OpenAI and adds your answer to the case.</dd></div>
           <div><dt>Catch every small edit</dt><dd>A removed person or a retouched object changes few pixels. The lamp may show it while the overall score stays low.</dd></div>
           <div><dt>Judge the story</dt><dd>A genuine photo with a false caption passes every check here.</dd></div>
         </dl>
