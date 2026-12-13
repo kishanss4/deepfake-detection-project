@@ -26,8 +26,8 @@ browser open. Each stops by itself after 11 hours; the weekly allowance is 30 ho
 
 | Notebook | Trains | State when last seen |
 | --- | --- | --- |
-| [notebook26b3f8d129](https://www.kaggle.com/code/kishanss1804/notebook26b3f8d129), version 4 | `pic1`, `embed`, `motion1`, `dedupe`, `face1` | running; `pic1` at step 300 of 4000, 24 pictures/s, loss 1.26 to 0.95 |
-| [notebook8fd755b79d](https://www.kaggle.com/code/kishanss1804/notebook8fd755b79d), version 1 | voice: `voice_data`, `voice_probe`, `voice1`, `voice_eval` | queued |
+| [notebook26b3f8d129](https://www.kaggle.com/code/kishanss1804/notebook26b3f8d129), version 4 | `pic1`, `embed`, `motion1`, `dedupe`, `face1` | **finished** in 2 h 25 min; downloaded into `runs/`, `data/clips/embeddings.*`, `data/faces/excluded.txt` |
+| [notebook8fd755b79d](https://www.kaggle.com/code/kishanss1804/notebook8fd755b79d), version 1 | voice: `voice_data`, `voice_probe`, `voice1`, `voice_eval` | queued since 12:02; a fresh copy (version 2) did not start either and was cancelled, so Kaggle is short of GPUs |
 
 Versions 1 to 3 of the first one failed because Kaggle lacks onnxruntime. **"Successfully ran" only means that the notebook ended**: read
 the last lines of its log, which say "ready" or "NOT READY" for each model. The plain `/log` page shows the last finished version; a
@@ -81,6 +81,17 @@ No agent is running. The review of reverse-SynthID in [agents/reverse-synthid-re
 - A Sora video and FLUX and Z-Image pictures are recognised in the real browser app with the published starting weights.
 
 ## Measured so far
+
+First Kaggle training, AUC on **validation** data (used to choose the weights, so not a result to quote; test data is still unread):
+
+| Expert | Before | After | Reading |
+| --- | --- | --- | --- |
+| `face1` | 0.889 (epoch 1) | 0.964 (epoch 9 of 15) | good on all nine fakes (0.941 to 0.979); later epochs overfit |
+| `pic1` | 0.898 | 0.925 | pictures 0.920, video frames 0.918. Weak: edits by Qwen 0.83, image-to-video 0.45 to 0.80. Map 0.50 to 0.75 |
+| `motion1` | 0.924 (frames alone) | 0.927 | no real gain: best of 54 checks, and it learns the training clips by heart. Do not ship |
+
+`pic1` is limited by its data: only 888 real and 913 generated training pictures. So get more recent pictures (generators and real
+photos) before tuning anything else, and read the test data only after that.
 
 Preliminary, small samples (27 to 52 real pictures per generator), not to be quoted as results:
 
