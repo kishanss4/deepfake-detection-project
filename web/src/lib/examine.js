@@ -200,7 +200,7 @@ export function assess({ raw, models, video, synthId }) {
 export async function examine(file, { onUpdate = () => {}, signal, quick = false } = {}) {
   const video = isVideo(file);
   if (!video && !isImage(file)) throw new Error('That is not a picture or a video. Use JPEG, PNG, WebP, AVIF, MP4, MOV or WebM.');
-  if (!file.size) throw new Error('That file is empty.');
+  if (!file.size) throw new Error('That file is empty. Choose another one.');
   const stop = () => {
     if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
   };
@@ -216,8 +216,8 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
     readCredentials(file, file.type).catch((e) => ({ error: e.message })).then((c) => { raw.credentials = c; update({}); }),
   ]);
 
-  update({ step: 'Loading the models', progress: 0 });
-  const models = await loadModels((progress) => update({ step: 'Loading the models', progress }));
+  update({ step: 'Loading the models…', progress: 0 });
+  const models = await loadModels((progress) => update({ step: 'Loading the models…', progress }));
   stop();
 
   const url = video ? URL.createObjectURL(file) : null;
@@ -227,7 +227,7 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
       const expected = (MOMENTS * 2) / every;
       for await (const { time, image } of readVideo(url, every)) {
         stop();
-        update({ step: `Examining frame ${raw.frames.length + 1} of ${expected}`, progress: raw.frames.length / expected });
+        update({ step: `Examining frame ${raw.frames.length + 1} of ${expected}…`, progress: raw.frames.length / expected });
         const [result, thumb] = await Promise.all([inspect(image), quick ? null : preview(image)]);
         raw.frames.push({ time, width: image.width, height: image.height, ...result });
         if (thumb) thumbs.push(thumb);
@@ -240,7 +240,7 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
     } else {
       const image = await readImage(file);
       stop();
-      update({ step: 'Examining the picture', progress: 0.5 });
+      update({ step: 'Examining the picture…', progress: 0.5 });
       const result = await inspect(image, { thorough: !quick, watermark: true });
       raw.watermark = result.watermark;
       raw.frames.push({ time: 0, width: image.width, height: image.height, ...result });

@@ -23,7 +23,7 @@ async function fetchModel({ url, bytes }, onProgress) {
   const hit = await cache?.match(url);
   if (hit) return new Uint8Array(await hit.arrayBuffer());
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not download ${url} (${response.status})`);
+  if (!response.ok) throw new Error(`Could not download ${url} (${response.status}). Check the connection and reload the page.`);
   const reader = response.body.getReader();
   const parts = [];
   let received = 0;

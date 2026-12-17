@@ -147,7 +147,7 @@ export function Live() {
               {error && <p className="error" role="alert">{error}</p>}
             </div>
           )}
-          {status === 'loading' && <div className="live-start"><Progress step="Loading the models" value={loading} /></div>}
+          {status === 'loading' && <div className="live-start"><Progress step="Loading the models…" value={loading} /></div>}
         </div>
       </section>
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, RotateCcw } from 'lucide-react';
+import { Download, RotateCcw, Undo2 } from 'lucide-react';
 import { assess, examine, isVideo } from '../lib/examine.js';
 import { download, DropZone, LEVELS, percent, Progress } from './parts.jsx';
 
@@ -19,6 +19,7 @@ const toCsv = (rows) => [
 export function Batch({ openFile }) {
   const [rows, setRows] = useState([]);
   const [current, setCurrent] = useState(null);
+  const [cleared, setCleared] = useState(null); // the last results, until the next run
   const run = useRef(null);
   useEffect(() => () => run.current?.abort(), []);
 
@@ -27,6 +28,7 @@ export function Batch({ openFile }) {
     const controller = new AbortController();
     run.current = controller;
     setRows([]);
+    setCleared(null);
     for (const [i, file] of files.entries()) {
       setCurrent({ name: file.name, index: i, total: files.length });
       let row;
@@ -50,12 +52,18 @@ export function Batch({ openFile }) {
       <h1>Which of these need a closer look?</h1>
       <p className="lead">Drop a whole folder's worth. Each file gets a quick check, and the most suspicious ones rise to the top. Open any of them for the full examination.</p>
       <DropZone multiple onFiles={start} className="drop-wide"><p>Drop photos and videos here, or</p></DropZone>
-      {current && <Progress step={`Checking ${current.index + 1} of ${current.total}: ${current.name}`} value={current.index / current.total} />}
+      {current && <Progress step={`Checking ${current.index + 1} of ${current.total}: ${current.name}…`} value={current.index / current.total} />}
+      {cleared && rows.length === 0 && !current && (
+        <div className="actions" role="status">
+          <p>Cleared {cleared.length} {cleared.length === 1 ? 'result' : 'results'}.</p>
+          <button type="button" className="button" onClick={() => { setRows(cleared); setCleared(null); }}><Undo2 size={17} aria-hidden /> Undo</button>
+        </div>
+      )}
       {rows.length > 0 && (
         <>
           <div className="actions">
             <button type="button" className="button" onClick={() => download('results.csv', toCsv(sorted), 'text/csv')}><Download size={17} aria-hidden /> Save as CSV</button>
-            {!current && <button type="button" className="button" onClick={() => setRows([])}><RotateCcw size={17} aria-hidden /> Clear</button>}
+            {!current && <button type="button" className="button" onClick={() => { setCleared(rows); setRows([]); }}><RotateCcw size={17} aria-hidden /> Clear</button>}
           </div>
           <div className="table-scroll">
             <table className="results">

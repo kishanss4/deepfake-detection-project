@@ -33,16 +33,19 @@ function Generators({ rows, series, caption }) {
       <ul>
         {sorted.map((r) => {
           const id = `${r.domain}/${r.generator}`;
+          const tip = `tip-${caption}-${id}`.replace(/[^\w-]/g, '_');
           return (
-            <li key={id} onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)}>
+            <li
+              key={id} tabIndex={0} aria-describedby={tip}
+              onPointerEnter={() => setHover(id)} onPointerLeave={() => setHover(null)}
+              onFocus={() => setHover(id)} onBlur={() => setHover(null)}
+            >
               <span className="dots-name">{readable(r.generator)}</span>
               <span className="dots-track"><i className={series} style={{ '--p': Math.max(0, (r.auc - 0.5) * 2) }} /></span>
               <b>{auc(r.auc)}</b>
-              {hover === id && (
-                <span className="tip">
-                  Catches {percent(r.fake_recall)} of {r.n_fake} fakes, passes {percent(r.real_recall)} of {r.n_real} genuine files
-                </span>
-              )}
+              <span id={tip} role="tooltip" className={hover === id ? 'tip' : 'tip visually-hidden'}>
+                Catches {percent(r.fake_recall)} of {r.n_fake} fakes, passes {percent(r.real_recall)} of {r.n_real} genuine files
+              </span>
             </li>
           );
         })}

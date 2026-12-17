@@ -36,7 +36,7 @@ export function App() {
 
   const switchLight = () => {
     const next = light === 'uv' ? 'day' : 'uv';
-    document.documentElement.dataset.light = next;
+    window.applyLight(next);
     localStorage.setItem('light', next);
     setLight(next);
   };

@@ -293,12 +293,12 @@ export function Examine({ file: handedOver, onFileTaken }) {
           <section className="verdict tone-idle" aria-labelledby="working-title">
             <div className="verdict-head">
               <div>
-                <h1 id="working-title">Examining</h1>
+                <h1 id="working-title">Examining…</h1>
                 <p>{file.name}</p>
               </div>
               <Rosette hash={record.hash} />
             </div>
-            <Progress step={record.step ?? 'Reading the file'} value={record.progress} />
+            <Progress step={record.step ?? 'Reading the file…'} value={record.progress} />
             <div className="actions"><button type="button" className="button" onClick={reset}>Stop</button></div>
           </section>
         )}
