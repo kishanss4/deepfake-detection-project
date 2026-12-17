@@ -34,7 +34,8 @@ const HEADLINES = {
 };
 
 /**
- * @param {Array<{id, status, direction, basis, strength, p?, finding}>} evidence
+ * @param {Array<{id, status, direction, basis, strength, p?, finding, headlines?}>} evidence
+ *   headlines: the evidence's own words for proven / likely / leaning (the voice says "AI voice")
  *   direction: "generated" | "manipulated" | "camera" | "broken" | null
  *   basis:     "signed" | "embedded" | "claimed" | "statistical" | "user"
  * @returns {{ level, kind, headline, reason, decidedBy, p }}
@@ -51,7 +52,7 @@ export function decide(evidence) {
       return {
         level: basis === 'claimed' ? 'likely' : 'proven',
         kind: e.direction,
-        headline: HEADLINES[e.direction][basis === 'claimed' && e.direction === 'generated' ? 'likely' : 'proven'],
+        headline: (e.headlines ?? HEADLINES[e.direction])[basis === 'claimed' && e.direction === 'generated' ? 'likely' : 'proven'],
         reason: e.finding,
         decidedBy: [e.id],
         p: null,
@@ -79,7 +80,7 @@ export function decide(evidence) {
     return {
       level,
       kind: top.direction,
-      headline: HEADLINES[top.direction][level],
+      headline: (top.headlines ?? HEADLINES[top.direction])[level],
       reason: captured
         ? `${top.finding} This contradicts the camera signature in the file, so look closer.`
         : top.finding,

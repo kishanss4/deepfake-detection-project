@@ -218,7 +218,7 @@ def evaluate(name: str, workers: int) -> None:
         return df[KEYS].assign(logit=predict(net, df, device, change, most=6, workers=workers) * scale + offset)
 
     def overall(media: pd.DataFrame) -> dict:
-        return {g: summary(media[m]["label"], media[m]["logit"]) | {"auc_interval": interval(media[m]["label"].to_numpy(), media[m]["logit"].to_numpy())}
+        return {g: summary(media[m]["label"], media[m]["logit"]) | {"auc_ci95": interval(media[m]["label"].to_numpy(), media[m]["logit"].to_numpy())}
                 for g, m in groups.items() if media[m]["label"].nunique() == 2}
 
     media = measure()
@@ -229,6 +229,7 @@ def evaluate(name: str, workers: int) -> None:
         for gen, fake in part[part["label"] == 1].groupby("generator"):
             v = fake["logit"].to_numpy()
             rows.append({"generator": gen, "domain": "voice", "n_real": len(real), "n_fake": len(v), "fake_recall": float((v > 0).mean()),
+                         "real_recall": float((real <= 0).mean()),
                          "auc": float(roc_auc_score(np.r_[np.zeros(len(real)), np.ones(len(v))], np.r_[real, v])),
                          "older_version_in_training": bool(g == "unseen" and RELATED.search(gen))})
         result["per_generator"][g] = rows

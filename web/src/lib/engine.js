@@ -45,9 +45,13 @@ export function modelManifest() {
   return manifest;
 }
 
-export async function loadModels(onProgress) {
+/** The voice model is large and only needed for sound, so it loads only when named. */
+export const PICTURE_MODELS = (models) => Object.keys(models).filter((name) => name !== 'voice');
+
+export async function loadModels(onProgress, names = null) {
   const { models } = await modelManifest();
-  await call('load', { models: Object.values(models) }, { onProgress });
+  const wanted = (names ?? PICTURE_MODELS(models)).filter((name) => models[name]);
+  await call('load', { models: wanted.map((name) => models[name]) }, { onProgress });
   return models;
 }
 
@@ -55,6 +59,12 @@ export async function inspect(image, options = {}) {
   const { models } = await modelManifest();
   // The pixels are copied, not transferred: the page still draws them.
   return call('inspect', { models, image: { data: image.data, width: image.width, height: image.height }, ...options });
+}
+
+/** One logit for each 4-second window; `windows` holds them one after another. */
+export async function voice(windows, onProgress) {
+  const { models } = await modelManifest();
+  return call('voice', { models, windows }, { onProgress, transfer: [windows.buffer] });
 }
 
 export async function motion(embeddings) {

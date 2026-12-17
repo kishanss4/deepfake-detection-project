@@ -20,6 +20,9 @@ export async function caseFile({ file, record, evidence, verdict, stress }) {
       pictureLogit: f.views[0].logit,
       faces: f.faces.map(({ box, logit }) => ({ box: box.map(Math.round), logit })),
     })),
+    voice: record.raw.voice?.done
+      ? { seconds: record.raw.voice.duration, speechShare: record.raw.voice.speech, windowSeconds: 4, windows: record.raw.voice.windows }
+      : null,
     stressTest: stress ?? null,
     method: {
       modelRelease: version,

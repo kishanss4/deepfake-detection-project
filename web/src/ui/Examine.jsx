@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Printer, RotateCcw, Save } from 'lucide-react';
 import { caseFile } from '../lib/casefile.js';
-import { assess, examine, isVideo, stressTest } from '../lib/examine.js';
+import { assess, examine, isAudio, isVideo, stressTest } from '../lib/examine.js';
 import { readFrame, readImage } from '../lib/frames.js';
 import { probability } from '../lib/verdict.js';
+import { clock } from '../lib/voice.js';
 import { lampHandlers, Microprint, Note, Rosette } from './engraving.jsx';
 import { BASIS, download, DropZone, fileSize, LEVELS, percent, Progress, Ruler, StatusMark } from './parts.jsx';
+import { Soundprint } from './Soundprint.jsx';
 import { Stage } from './Stage.jsx';
 
 // ---------------------------------------------------------------------------
@@ -17,14 +19,14 @@ function Landing({ onFile, error }) {
       <div className="landing-copy">
         <h1>Hold it up to the light</h1>
         <p className="lead">
-          Banknotes hide their proof where daylight cannot reach it. So do photos and videos. Drop one in to see who signed it,
-          what is hidden in it, and whether its faces, pixels and motion add up.
+          Banknotes hide their proof where daylight cannot reach it. So do photos, videos and recordings. Drop one in to see
+          who signed it, what is hidden in it, and whether its faces, pixels, motion and voices add up.
         </p>
         <DropZone onFiles={([file]) => onFile(file)}>
-          <p>Drop a photo or a video here, or</p>
+          <p>Drop a photo, a video or a voice recording here, or</p>
         </DropZone>
         {error && <p className="error" role="alert">{error}</p>}
-        <p className="quiet">JPEG, PNG, WebP, AVIF, MP4, MOV or WebM. Nothing is uploaded: the checks run on this device.</p>
+        <p className="quiet">JPEG, PNG, WebP, AVIF, MP4, MOV, WebM, MP3, WAV, M4A, OGG or FLAC. Nothing is uploaded: the checks run on this device.</p>
       </div>
       <Note />
     </div>
@@ -50,7 +52,7 @@ function Verdict({ record, verdict, evidence, file, onReset, onSave }) {
       <Microprint>{record.hash ?? file.name}</Microprint>
       <dl className="facts">
         <div><dt>File</dt><dd>{file.name}</dd></div>
-        <div><dt>Size</dt><dd>{frame ? `${frame.width} × ${frame.height}, ` : ''}{fileSize(file.size)}</dd></div>
+        <div><dt>Size</dt><dd>{frame ? `${frame.width} × ${frame.height}, ` : ''}{record.raw.voice?.duration && !frame ? `${clock(record.raw.voice.duration)}, ` : ''}{fileSize(file.size)}</dd></div>
         <div className="wide"><dt>Fingerprint (SHA-256)</dt><dd className="hash">{record.hash ?? 'File too large to fingerprint'}</dd></div>
       </dl>
       <div className="actions">
@@ -98,17 +100,23 @@ function Filmstrip({ record, selected, onSelect }) {
   );
 }
 
-function SynthIdCheck({ answer, onAnswer }) {
+function SynthIdCheck({ answer, onAnswer, sound }) {
   return (
     <div className="synthid">
-      <p>Google and OpenAI both hide SynthID in their pictures, and each has its own checker. For a ChatGPT picture, use OpenAI's.</p>
+      <p>
+        {sound
+          ? "Google hides SynthID in the sound its tools make, and its checker reads recordings too."
+          : "Google and OpenAI both hide SynthID in their pictures, and each has its own checker. For a ChatGPT picture, use OpenAI's."}
+      </p>
       <div className="synthid-links">
         <a className="button" href="https://synthid.com/" target="_blank" rel="noreferrer">
           Open Google's checker <ExternalLink size={15} aria-hidden />
         </a>
-        <a className="button" href="https://openai.com/verify" target="_blank" rel="noreferrer">
-          Open OpenAI's checker <ExternalLink size={15} aria-hidden />
-        </a>
+        {!sound && (
+          <a className="button" href="https://openai.com/verify" target="_blank" rel="noreferrer">
+            Open OpenAI's checker <ExternalLink size={15} aria-hidden />
+          </a>
+        )}
       </div>
       <fieldset>
         <legend>What did they say?</legend>
@@ -123,7 +131,7 @@ function SynthIdCheck({ answer, onAnswer }) {
   );
 }
 
-function Ledger({ evidence, decidedBy, synthId, onSynthId }) {
+function Ledger({ evidence, decidedBy, synthId, onSynthId, sound }) {
   return (
     <section className="panel" aria-labelledby="ledger-title">
       <h2 id="ledger-title">What each check found</h2>
@@ -139,7 +147,7 @@ function Ledger({ evidence, decidedBy, synthId, onSynthId }) {
               </span>
             </summary>
             <div className="ledger-more">
-              {e.id === 'synthid' && <SynthIdCheck answer={synthId} onAnswer={onSynthId} />}
+              {e.id === 'synthid' && <SynthIdCheck answer={synthId} onAnswer={onSynthId} sound={sound} />}
               {e.details?.length > 0 && (
                 <dl>{e.details.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
               )}
@@ -271,9 +279,10 @@ export function Examine({ file: handedOver, onFileTaken }) {
   }, [handedOver]);
 
   const video = file ? isVideo(file) : false;
+  const sound = file ? isAudio(file) : false;
   const { evidence, verdict } = useMemo(
-    () => assess({ raw: record.raw, models: record.models, video, synthId }),
-    [record.raw, record.models, video, synthId],
+    () => assess({ raw: record.raw, models: record.models, video, sound, synthId }),
+    [record.raw, record.models, video, sound, synthId],
   );
 
   if (!file) return <Landing onFile={start} error={error} />;
@@ -285,7 +294,11 @@ export function Examine({ file: handedOver, onFileTaken }) {
 
   return (
     <div className="desk">
-      <Stage url={url} video={video} frame={frame} thumb={thumb} models={record.models} busy={!done} />
+      {sound ? (
+        <Soundprint voice={record.raw.voice} calibration={record.models?.voice?.calibration} url={url} busy={!done} />
+      ) : (
+        <Stage url={url} video={video} frame={frame} thumb={thumb} models={record.models} busy={!done} />
+      )}
       <div className="desk-side">
         {done ? (
           <Verdict record={record} verdict={verdict} evidence={evidence} file={file} onReset={reset} onSave={save} />
@@ -302,10 +315,17 @@ export function Examine({ file: handedOver, onFileTaken }) {
             <div className="actions"><button type="button" className="button" onClick={reset}>Stop</button></div>
           </section>
         )}
-        <Ledger evidence={evidence} decidedBy={done ? verdict.decidedBy : []} synthId={synthId} onSynthId={setSynthId} />
+        <Ledger evidence={evidence} decidedBy={done ? verdict.decidedBy : []} synthId={synthId} onSynthId={setSynthId} sound={sound} />
       </div>
       {video && record.thumbs.length > 0 && record.models && <Filmstrip record={record} selected={selected} onSelect={setSelected} />}
-      {done && (
+      {video && record.raw.voice?.drawing && (
+        <section className="panel" aria-labelledby="voice-title">
+          <h2 id="voice-title">The voice</h2>
+          <p>The sound track, drawn over time with the low notes at the bottom. Each bar is a stretch of 4 seconds the voice model judged.</p>
+          <Soundprint voice={record.raw.voice} calibration={record.models?.voice?.calibration} busy={!done} className="sound-panel" label="Sound track of the video" />
+        </section>
+      )}
+      {done && !sound && (
         <StressTest
           key={selected} results={stress} onResults={setStress}
           getImage={() => (video ? readFrame(url, frame.time) : readImage(file))}

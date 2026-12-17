@@ -3,10 +3,19 @@
 
 import { useEffect, useState } from 'react';
 
+const TRAINED = [['test', 'Generators it trained on, new files', 'Trained on, AUC'], ['unseen', 'Generators it never saw', 'Never seen, AUC']];
+
+/** [title, question, [report key, row name, caption of its generators]] */
 const EXPERTS = {
-  synthetic: ['Generated pictures', 'Is the whole picture made by an image generator?'],
-  face: ['Manipulated faces', 'Was the face swapped, reenacted or repainted?'],
-  motion: ['Generated video', 'Do the frames and their motion come from a video generator?'],
+  synthetic: ['Generated pictures', 'Is the whole picture made by an image generator?', TRAINED],
+  face: ['Manipulated faces', 'Was the face swapped, reenacted or repainted?', TRAINED],
+  motion: ['Generated video', 'Do the frames and their motion come from a video generator?', TRAINED],
+  voice: ['Synthetic voices', 'Was the voice made by speech synthesis or voice cloning? It trained on none of these sets.', [
+    ['test', 'Public figures in online videos (In-the-Wild)', 'In-the-Wild, AUC'],
+    ['unseen', 'Fourteen speech services of 2026', 'Services of 2026, AUC'],
+    ['mlaad', '79 open speech synthesisers (MLAAD)', 'Open synthesisers, AUC'],
+    ['services', 'Six paid voice services', 'Paid services, AUC'],
+  ]],
 };
 
 const DAMAGE = {
@@ -44,7 +53,9 @@ function Generators({ rows, series, caption }) {
               <span className="dots-track"><i className={series} style={{ '--p': Math.max(0, (r.auc - 0.5) * 2) }} /></span>
               <b>{auc(r.auc)}</b>
               <span id={tip} role="tooltip" className={hover === id ? 'tip' : 'tip visually-hidden'}>
-                Catches {percent(r.fake_recall)} of {r.n_fake} fakes, passes {percent(r.real_recall)} of {r.n_real} genuine files
+                Catches {percent(r.fake_recall)} of {r.n_fake} fakes
+                {typeof r.real_recall === 'number' ? `, passes ${percent(r.real_recall)} of ${r.n_real} genuine files` : ''}
+                {r.older_version_in_training ? '. An older version of it was in training.' : ''}
               </span>
             </li>
           );
@@ -55,11 +66,11 @@ function Generators({ rows, series, caption }) {
 }
 
 function Expert({ id, report }) {
-  const [title, question] = EXPERTS[id];
+  const [title, question, sets] = EXPERTS[id];
   const series = id === 'face' ? 'series-b' : 'series-a';
-  const rows = report
-    ? [['Generators it trained on, new files', report.test], ['Generators it never saw', report.unseen]].filter(([, r]) => r)
-    : [];
+  const rows = report ? sets.map(([key, name]) => [name, report[key]]).filter(([, r]) => r) : [];
+  // One dot per generator only says something where there are several.
+  const dots = report ? sets.filter(([key]) => report.per_generator?.[key]?.length > 1) : [];
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{title}</h2>
@@ -86,7 +97,7 @@ function Expert({ id, report }) {
                     <td className="number">{percent(r.real_recall)}</td>
                     <td className="number">
                       {auc(r.auc)}
-                      {r.auc_ci95 && <small>{auc(r.auc_ci95[0])} to {auc(r.auc_ci95[1])}</small>}
+                      {(r.auc_ci95 ?? r.auc_interval) && <small>{auc((r.auc_ci95 ?? r.auc_interval)[0])} to {auc((r.auc_ci95 ?? r.auc_interval)[1])}</small>}
                     </td>
                     <td className="number">{(r.n_real + r.n_fake).toLocaleString('en')}</td>
                   </tr>
@@ -94,10 +105,11 @@ function Expert({ id, report }) {
               </tbody>
             </table>
           </div>
-          <div className="dots-pair">
-            <Generators rows={report.per_generator?.test} series={series} caption="Trained on, AUC" />
-            <Generators rows={report.per_generator?.unseen} series={series} caption="Never seen, AUC" />
-          </div>
+          {dots.length > 0 && (
+            <div className="dots-pair">
+              {dots.map(([key, , caption]) => <Generators key={key} rows={report.per_generator[key]} series={series} caption={caption} />)}
+            </div>
+          )}
           {report.corrupted && (
             <details className="more">
               <summary>After compression and other damage</summary>

@@ -5,6 +5,7 @@ import loaderUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { align, classifierInput, decodeFaces, detectorInput, eyeDistance, DET_SIZE, INPUT_SIZE, MIN_EYE_DISTANCE } from './faces.js';
 import { coveringViews, centreView, VIEW_SIZE } from './synthetic.js';
+import { WINDOW } from './voice.js';
 import { findWatermark } from './watermark.js';
 
 // The loader must be a file of its own: the runtime starts its threads from the
@@ -96,6 +97,18 @@ const tasks = {
       out.views.push({ box, logit: result.logit.data[0], embedding: result.embedding ? Array.from(result.embedding.data) : null, map: result.map ? Array.from(result.map.data) : null });
     }
     return out;
+  },
+
+  /** Score speech, one window at a time: the progress shows, and memory stays small. */
+  async voice({ models, windows }, progress) {
+    const net = await session(models.voice, () => {});
+    const logits = [];
+    for (let at = 0; at < windows.length; at += WINDOW) {
+      const result = await net.run({ [net.inputNames[0]]: new ort.Tensor('float32', windows.subarray(at, at + WINDOW), [1, WINDOW]) });
+      logits.push(result.logit.data[0]);
+      progress(logits.length / (windows.length / WINDOW));
+    }
+    return logits;
   },
 
   /** Score a video from the embeddings of its frames. */

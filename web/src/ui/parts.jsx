@@ -71,7 +71,7 @@ export function Ruler({ readings }) {
 }
 
 /** Big drop target that is also a file input, so it works by keyboard. */
-export function DropZone({ onFiles, multiple = false, accept = 'image/*,video/*', children, className = '' }) {
+export function DropZone({ onFiles, multiple = false, accept = 'image/*,video/*,audio/*', children, className = '' }) {
   const id = useId();
   const [over, setOver] = useState(false);
   const depth = useRef(0);

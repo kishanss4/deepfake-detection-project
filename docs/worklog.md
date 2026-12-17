@@ -23,6 +23,13 @@ our own fakes, others' finished detectors only as inspiration):
   the probe's float16 gave NaN everywhere; `averages` now stops on non-finite features.
 - Next: `voice2` from `base` on Kaggle (notebook `ml/cloud/voice.ipynb`: data, factory, probe, voice2, evaluation), then
   voice-cloning TTS in the factory.
+- **Voice UI, unfinished (17 Dec, evening).** Written: `web/src/lib/voice.js` (windows as in voice.py, speech finding,
+  spectrogram, decoding; `web/test/voice.test.mjs`), worker task `voice`, models load by name (the voice model only when there
+  is speech), voice evidence and its own headlines, `web/src/ui/Soundprint.jsx` (spectrogram under the UV lamp, a bar per
+  judged stretch, player), audio on Examine and Batch, Accuracy rows for voice, `export_onnx.py --voice`. Unit tests (142)
+  and build pass. **Not yet done:** look at it in the browser (`npm run dev`, drop a WAV), e2e test with a public-domain
+  LJSpeech clip, the damage table on Accuracy still says "Trained on / Never seen" for voice, then a Web Interface
+  Guidelines review. Development model: `web/public/models/voice-dev.onnx` (untrained head, 61.6 MB, untracked).
 - Web: Vercel's agent skills are installed (`skills-lock.json`); the first Web Interface Guidelines review is fixed in d905e9d.
 
 **Paused on 12 December: the laptop overheats. Do not restart training on it before its cooling is fixed.** After a full power

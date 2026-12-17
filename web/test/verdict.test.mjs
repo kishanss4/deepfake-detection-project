@@ -68,3 +68,10 @@ test('without any reading the answer is that there is none', () => {
   assert.equal(decide([clean]).level, 'unclear');
   assert.equal(decide([]).level, 'unclear');
 });
+
+test('a voice names itself in the headline, and loses to a more alarmed face', () => {
+  const voice = { ...model('voice', 0.93), headlines: { proven: 'AI-generated voice', likely: 'Likely an AI voice', leaning: 'Possibly an AI voice' } };
+  assert.equal(decide([model('picture', 0.1), voice]).headline, 'Likely an AI voice');
+  assert.equal(decide([{ ...voice, p: 0.7 }]).headline, 'Possibly an AI voice');
+  assert.equal(decide([voice, model('face', 0.98, 'manipulated')]).headline, 'Likely a manipulated face');
+});

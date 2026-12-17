@@ -1,13 +1,16 @@
 // Runs every check on one file and reports as it goes.
 
 import { readCredentials } from './credentials.js';
-import { inspect, loadModels, modelManifest, motion } from './engine.js';
+import { inspect, loadModels, modelManifest, motion, voice as scoreVoice } from './engine.js';
 import { MOMENTS, preview, readImage, readVideo, sha256 } from './frames.js';
 import { readMetadata } from './metadata.js';
 import { band, decide, LEANING, probability } from './verdict.js';
+import { clock, cut, decodeSound, fill, MOST, pickWindows, RATE, spectrogram, WINDOW } from './voice.js';
 
 export const isVideo = (file) => file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(file.name ?? '');
 export const isImage = (file) => file.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(file.name ?? '');
+export const isAudio = (file) => !isVideo(file) && (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba)$/i.test(file.name ?? ''));
+export const kindOf = (file) => (isVideo(file) ? 'video' : isAudio(file) ? 'sound' : 'picture');
 
 const percent = (p) => `${Math.round(p * 100)}%`;
 
@@ -95,11 +98,13 @@ function watermarkEvidence(w) {
   };
 }
 
-export function synthIdEvidence(answer, credentials) {
+export function synthIdEvidence(answer, credentials, sound = false) {
   const base = {
     id: 'synthid',
     title: 'SynthID watermark',
-    limits: 'Only Google and OpenAI can read this watermark, each in its own pictures. So you run the check and record the answer here. Finding none proves nothing: other tools do not use it, and heavy editing can remove it.',
+    limits: sound
+      ? 'Only Google can read this watermark in sound, and only in sound its own tools made. So you run the check and record the answer here. Finding none proves nothing: other tools do not use it.'
+      : 'Only Google and OpenAI can read this watermark, each in its own pictures. So you run the check and record the answer here. Finding none proves nothing: other tools do not use it, and heavy editing can remove it.',
   };
   const hint = credentials?.usesSynthId ? ` The credentials name ${credentials.signer}, which uses SynthID, so this check is worth running.` : '';
   if (answer === 'found') {
@@ -175,13 +180,54 @@ function faceEvidence(faces, tooSmall, calibration, frames) {
   };
 }
 
+const VOICE_HEADLINES = { proven: 'AI-generated voice', likely: 'Likely an AI voice', leaning: 'Possibly an AI voice' };
+
+/** Probability of each judged window, for the drawing and the details. */
+export const voiceStretches = (voice, calibration) =>
+  (voice?.windows ?? []).map((w) => ({ ...w, p: probability([w.logit], calibration) }));
+
+function voiceEvidence(voice, model, sound) {
+  const base = {
+    id: 'voice', title: 'Synthetic voice', direction: 'generated', basis: 'statistical', headlines: VOICE_HEADLINES,
+    limits: 'Trained on many synthesisers, voice converters and languages. A brand-new voice clone can pass, and music, singing, '
+      + 'heavy noise or echo can confuse it. Judges up to 24 stretches of 4 seconds that hold speech.',
+  };
+  if (!model) return sound ? { ...base, status: 'skipped', basis: null, finding: 'The voice check is not part of this release yet.' } : null;
+  if (voice.error) return { ...base, status: 'skipped', basis: null, finding: sound ? `${voice.error}` : 'The video has no sound track this browser can read.' };
+  if (!voice.done) return null; // still listening
+  if (!voice.windows.length) {
+    return { ...base, status: 'skipped', basis: null, finding: 'No speech to examine. The check judges voices, not music or silence.' };
+  }
+  const p = probability(voice.windows.map((w) => w.logit), model.calibration);
+  const worst = voiceStretches(voice, model.calibration).reduce((a, b) => (b.p > a.p ? b : a));
+  return {
+    ...base, p, status: p >= LEANING ? 'found' : 'clean',
+    finding: {
+      likely: 'The voice carries the traces of speech synthesis or voice cloning.',
+      leaning: 'Parts of the voice sound synthesised.',
+      unclear: 'The voice is ambiguous. Noise, music or heavy compression can cause this.',
+      unlikely: 'No traces of speech synthesis in the voice.',
+    }[band(p)],
+    details: [
+      ['Calibrated probability', percent(p)],
+      ['Stretches judged', `${voice.windows.length} of 4 s`],
+      ['Speech in the recording', percent(voice.speech)],
+      ...(voice.windows.length > 1 ? [['Most suspicious stretch', `${clock(worst.start)} to ${clock(worst.start + WINDOW / RATE)}, ${percent(worst.p)}`]] : []),
+    ],
+  };
+}
+
 /** Evidence and verdict from everything gathered so far. */
-export function assess({ raw, models, video, synthId }) {
+export function assess({ raw, models, video, sound = false, synthId }) {
   const evidence = [];
   if (raw.credentials !== undefined) evidence.push(credentialEvidence(raw.credentials));
   if (raw.metadata) evidence.push(metadataEvidence(raw.metadata));
-  if (raw.watermark !== undefined && !video) evidence.push(watermarkEvidence(raw.watermark));
-  evidence.push(synthIdEvidence(synthId, raw.credentials));
+  if (raw.watermark !== undefined && !video && !sound) evidence.push(watermarkEvidence(raw.watermark));
+  evidence.push(synthIdEvidence(synthId, raw.credentials, sound));
+  if (raw.voice && (models || raw.voice.error)) {
+    const e = voiceEvidence(raw.voice, models?.voice, sound);
+    if (e) evidence.push(e);
+  }
   if (raw.frames.length && models) {
     const logits = raw.frames.map((f) => f.views[0].logit);
     evidence.push(pictureEvidence(video
@@ -197,9 +243,32 @@ export function assess({ raw, models, video, synthId }) {
  * Examine a file. `onUpdate(patch)` receives partial results; the returned
  * promise resolves with the complete record. `signal` stops between frames.
  */
+/**
+ * Listens to the speech in a recording: finds it, then judges up to `most`
+ * windows of it. The voice model is fetched only when there is speech.
+ */
+async function listen(wave, { raw, update, stop, most, models }) {
+  const source = fill(wave);
+  const { starts, speech } = pickWindows(source, most);
+  raw.voice = { ...raw.voice, speech, windows: [], done: false };
+  update({});
+  if (starts.length && models.voice) {
+    update({ step: 'Loading the voice model…', progress: 0 });
+    await loadModels((progress) => update({ step: 'Loading the voice model…', progress }), ['voice']);
+    stop();
+    const logits = await scoreVoice(cut(source, starts), (progress) => update({ step: `Listening to ${starts.length} stretches of speech…`, progress }));
+    raw.voice = { ...raw.voice, windows: starts.map((s, i) => ({ start: s / RATE, logit: logits[i] })) };
+  }
+  raw.voice = { ...raw.voice, done: true };
+  update({});
+}
+
 export async function examine(file, { onUpdate = () => {}, signal, quick = false } = {}) {
   const video = isVideo(file);
-  if (!video && !isImage(file)) throw new Error('That is not a picture or a video. Use JPEG, PNG, WebP, AVIF, MP4, MOV or WebM.');
+  const sound = isAudio(file);
+  if (!video && !sound && !isImage(file)) {
+    throw new Error('That is not a picture, a video or a recording. Use JPEG, PNG, WebP, AVIF, MP4, MOV, WebM, MP3, WAV, M4A, OGG or FLAC.');
+  }
   if (!file.size) throw new Error('That file is empty. Choose another one.');
   const stop = () => {
     if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -215,6 +284,21 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
     readMetadata(file).catch(() => ({ findings: [], facts: [] })).then((m) => { raw.metadata = m; update({}); }),
     readCredentials(file, file.type).catch((e) => ({ error: e.message })).then((c) => { raw.credentials = c; update({}); }),
   ]);
+
+  const most = quick ? MOST.quick : MOST.full;
+  if (sound) {
+    // Decoding and the model manifest do not wait for each other.
+    update({ step: 'Reading the sound…', progress: null });
+    const [wave, { models }] = await Promise.all([decodeSound(file), modelManifest()]);
+    stop();
+    raw.voice = { duration: wave.length / RATE, drawing: spectrogram(wave) };
+    update({ models });
+    await listen(wave, { raw, update, stop, most, models });
+    await fileChecks;
+    stop();
+    update({ step: null, progress: 1, models, hash });
+    return { raw, thumbs, models, hash, video, sound };
+  }
 
   update({ step: 'Loading the models…', progress: 0 });
   const models = await loadModels((progress) => update({ step: 'Loading the models…', progress }));
@@ -237,6 +321,18 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
         const embeddings = raw.frames.map((f) => f.views[0].embedding).filter(Boolean);
         if (embeddings.length === raw.frames.length) raw.motion = (await motion(embeddings))?.logit;
       }
+      if (models.voice) {
+        update({ step: 'Reading the sound track…', progress: null });
+        const wave = await decodeSound(file).catch((e) => {
+          raw.voice = { error: e.message };
+          return null;
+        });
+        stop();
+        if (wave) {
+          raw.voice = { duration: wave.length / RATE, drawing: quick ? null : spectrogram(wave) };
+          await listen(wave, { raw, update, stop, most, models });
+        }
+      }
     } else {
       const image = await readImage(file);
       stop();
@@ -251,7 +347,7 @@ export async function examine(file, { onUpdate = () => {}, signal, quick = false
   await fileChecks;
   stop();
   update({ step: null, progress: 1, models, hash });
-  return { raw, thumbs, models, hash, video };
+  return { raw, thumbs, models, hash, video, sound };
 }
 
 // ---------------------------------------------------------------------------

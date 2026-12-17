@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, RotateCcw, Undo2 } from 'lucide-react';
-import { assess, examine, isVideo } from '../lib/examine.js';
+import { assess, examine, kindOf } from '../lib/examine.js';
 import { download, DropZone, LEVELS, percent, Progress } from './parts.jsx';
 
 const ORDER = ['proven', 'likely', 'leaning', 'unclear', 'clear', 'captured'];
@@ -33,8 +33,8 @@ export function Batch({ openFile }) {
       setCurrent({ name: file.name, index: i, total: files.length });
       let row;
       try {
-        const { raw, models, hash, video } = await examine(file, { quick: true, signal: controller.signal });
-        row = { file, hash, verdict: assess({ raw, models, video, synthId: null }).verdict };
+        const { raw, models, hash, video, sound } = await examine(file, { quick: true, signal: controller.signal });
+        row = { file, hash, verdict: assess({ raw, models, video, sound, synthId: null }).verdict };
       } catch (e) {
         if (controller.signal.aborted) return;
         row = { file, error: e.message };
@@ -50,8 +50,8 @@ export function Batch({ openFile }) {
   return (
     <div className="page">
       <h1>Which of these need a closer look?</h1>
-      <p className="lead">Drop a whole folder's worth. Each file gets a quick check, and the most suspicious ones rise to the top. Open any of them for the full examination.</p>
-      <DropZone multiple onFiles={start} className="drop-wide"><p>Drop photos and videos here, or</p></DropZone>
+      <p className="lead">Drop a whole folder's worth. Each file gets a quick check (six stretches of speech for a recording), and the most suspicious ones rise to the top. Open any of them for the full examination.</p>
+      <DropZone multiple onFiles={start} className="drop-wide"><p>Drop photos, videos and recordings here, or</p></DropZone>
       {current && <Progress step={`Checking ${current.index + 1} of ${current.total}: ${current.name}…`} value={current.index / current.total} />}
       {cleared && rows.length === 0 && !current && (
         <div className="actions" role="status">
@@ -74,7 +74,7 @@ export function Batch({ openFile }) {
                   return (
                     <tr key={`${r.file.name}-${i}`} className={`tone-${tone}`}>
                       <td className="result">{Icon && <Icon size={18} aria-hidden />} {r.error ? 'Could not check' : r.verdict.headline}</td>
-                      <th scope="row">{r.file.name}{!r.error && <small>{isVideo(r.file) ? 'Video' : 'Picture'}</small>}</th>
+                      <th scope="row">{r.file.name}{!r.error && <small>{{ video: 'Video', sound: 'Recording', picture: 'Picture' }[kindOf(r.file)]}</small>}</th>
                       <td>{r.error ?? r.verdict.reason}</td>
                       <td className="number">{typeof r.verdict?.p === 'number' ? percent(r.verdict.p) : ''}</td>
                       <td>{!r.error && <button type="button" className="button" onClick={() => openFile(r.file)} aria-label={`Examine ${r.file.name}`}>Examine</button>}</td>

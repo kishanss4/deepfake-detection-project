@@ -1,14 +1,17 @@
 """Write everything the website needs to web/public/models.
 
 Reads  runs/<name>/best.pt and reports/<expert>/metrics.json (for the calibration)
-Writes detector.onnx, synthetic.onnx, face.onnx, motion.onnx, models.json, reports.json
+Writes detector.onnx, synthetic.onnx, face.onnx, motion.onnx, voice.onnx, models.json, reports.json
 
 Weights are stored in half precision and widened when the model loads, which
 halves the download and moves logits by 0.013 at most. 8-bit weights would
 halve it again, but they shifted logits by up to 2.4 and changed 2 verdicts out
 of 40, for a quarter less computing time. Not worth it.
 
-Usage:  python -m deepfake_detector.export_onnx --synthetic pic1 --face face1 --motion motion1
+The voice model is the exception: 4-bit matrices make it a third of the size
+(204 MB for seven layers in half precision), and it is checked like the others.
+
+Usage:  python -m deepfake_detector.export_onnx --synthetic pic1 --face face1 --motion motion1 --voice voice2
 """
 from __future__ import annotations
 
@@ -130,11 +133,42 @@ def export_motion(run_name: str, tmp: Path) -> Path:
     return path
 
 
+def export_voice(run_name: str, tmp: Path) -> Path:
+    from .train_voice import load_run
+    from .voice import WINDOW
+
+    net = load_run(run_name)
+    path = tmp / "voice.onnx"
+    to_onnx(net, torch.zeros(1, WINDOW), ["logit"], path, dynamic={"input": {0: "batch"}, "logit": {0: "batch"}}, bits=4)
+    # Speech-like test input: noise shaped by a slow envelope, at several loudness levels.
+    rng = np.random.default_rng(0)
+    t = np.arange(WINDOW) / 16_000
+    x = np.stack([rng.standard_normal(WINDOW) * (0.2 + np.abs(np.sin(2 * np.pi * (2 + i) * t))) * 10.0 ** -(i % 3)
+                  for i in range(8)]).astype(np.float32)
+    with torch.inference_mode():
+        want = net(torch.from_numpy(x)).numpy()
+    check(want, path, x, limit=0.25)  # 4-bit weights move logits more than half precision
+    return path
+
+
+# The reports of the experts were written at different times; the page reads one shape.
+GROUPS = ("test", "unseen", "mlaad", "services", "per_generator", "corrupted")
+
+
+def report_of(metrics: dict) -> dict:
+    out = {k: metrics[k] for k in GROUPS if k in metrics}
+    for group in ("test", "unseen", "mlaad", "services"):
+        if group in out and "auc_interval" in out[group]:
+            out[group] = {**out[group], "auc_ci95": out[group]["auc_interval"]}
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--synthetic", help="run name; the published starting weights if left out")
     ap.add_argument("--face", help="run name")
     ap.add_argument("--motion", help="run name")
+    ap.add_argument("--voice", help="run name")
     args = ap.parse_args()
     tmp = DATA / "export"
     tmp.mkdir(parents=True, exist_ok=True)
@@ -143,6 +177,8 @@ def main() -> None:
         made["face"] = export_face(args.face, tmp)
     if args.motion:
         made["motion"] = export_motion(args.motion, tmp)
+    if args.voice:
+        made["voice"] = export_voice(args.voice, tmp)
 
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob("*.onnx"):
@@ -159,7 +195,7 @@ def main() -> None:
         if report.exists():
             metrics = json.loads(report.read_text(encoding="utf-8"))
             models[name] |= metrics["calibration"] if "calibration" in metrics["calibration"] else {"calibration": metrics["calibration"]}
-            reports[name] = {k: metrics[k] for k in ("test", "unseen", "per_generator", "corrupted") if k in metrics}
+            reports[name] = report_of(metrics)
         print(f"{target.name}: {len(data) / 1e6:.1f} MB")
     (OUT / "models.json").write_text(json.dumps({"version": date.today().isoformat(), "models": models}, indent=2), encoding="utf-8")
     (OUT / "reports.json").write_text(json.dumps(reports), encoding="utf-8")
