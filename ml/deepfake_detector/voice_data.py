@@ -340,17 +340,24 @@ class Samples:
         return self.maps[source][offset : offset + n].astype(np.float32) / 32768
 
 
+def family(domain: str) -> str:
+    """'yodas_ja' -> 'yodas': the source a domain belongs to."""
+    return domain.split("_")[0]
+
+
 class TrainVoices(Dataset):
     """Source -> real or fake -> synthesiser -> clip -> four seconds."""
 
-    SHARE = {"mlaad_en": 0.4, "mlaad_de": 0.15, "wild": 0.3, "services": 0.15}
+    # Share of draws per source; within a source every language counts the same.
+    SHARE = {"yodas": 0.35, "voxlingua": 0.25, "asvspoof5": 0.25, "wavefake": 0.15}
 
     def __init__(self, df: pd.DataFrame, draws: int):
         self.samples, self.draws = Samples(df), draws
         self.pools = {d: [[g.index.to_numpy() for _, g in part[part["label"] == y].groupby("generator")] for y in (0, 1)]
                       for d, part in df.groupby("domain") if part["label"].nunique() == 2}
-        self.domains = [d for d in self.SHARE if d in self.pools]
-        share = np.array([self.SHARE[d] for d in self.domains])
+        self.domains = sorted(d for d in self.pools if family(d) in self.SHARE)
+        count = pd.Series([family(d) for d in self.domains]).value_counts()
+        share = np.array([self.SHARE[family(d)] / count[family(d)] for d in self.domains])
         self.share = share / share.sum()
 
     def __len__(self) -> int:

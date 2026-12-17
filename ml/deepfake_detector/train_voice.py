@@ -32,7 +32,7 @@ from .evaluate import calibrate
 from .metrics import eer, summary
 from .paths import REPORTS, RUNS
 from .voice import START, VoiceNet, load_start
-from .voice_data import RELATED, EvalVoices, TrainVoices, codec, load_manifest, narrow, noise, room
+from .voice_data import RELATED, EvalVoices, TrainVoices, codec, family, load_manifest, narrow, noise, room
 
 DEEPEST = 12
 # Plain functions: Windows cannot send lambdas to worker processes.
@@ -48,15 +48,22 @@ CHANGES = {f.__name__: f for f in (mp3_32k, messenger, telephone, noise_15db, ec
 KEYS = ["media", "label", "generator", "domain", "group", "split"]
 
 
+def short(row: dict) -> str:
+    """The overall numbers of a result row, without every language."""
+    return " ".join(f"{k}={v:.4f}" for k, v in row.items() if k in ("eer", "mean") or k.startswith("all_"))
+
+
 def device_of() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def by_domain(df: pd.DataFrame, logit: np.ndarray) -> dict[str, float]:
-    """AUC within each source and language, and their mean. Sources without both classes are left out."""
+    """AUC within each source and language. "mean" averages the sources, each the mean of its languages,
+    so that 45 languages of one source do not outvote a source with one."""
     df = df.assign(logit=logit)
     out = {d: float(roc_auc_score(g["label"], g["logit"])) for d, g in df.groupby("domain") if g["label"].nunique() == 2}
-    return {"mean": float(np.mean(list(out.values()))), **out}
+    sources = pd.Series(out).groupby(lambda d: family(d)).mean()
+    return {"mean": float(sources.mean()), **{f"all_{k}": float(v) for k, v in sources.items()}, **out}
 
 
 @torch.inference_mode()
@@ -84,14 +91,18 @@ def averages(net, data, device: str, workers: int) -> np.ndarray:
         with torch.autocast(device, torch.float16, enabled=device == "cuda"):
             states = net(x.to(device))
         out.append(torch.stack([torch.cat([s.float().mean(1), s.float().std(1)], 1) for s in states], 1).half().cpu())
-    return torch.cat(out).float().numpy()
+    out = torch.cat(out).float().numpy()
+    if not np.isfinite(out).all():  # float16 overflow; GTX 16xx cards also give NaN in float16
+        raise FloatingPointError(f"{(~np.isfinite(out)).any(axis=(1, 2)).sum()} of {len(out)} items have non-finite features on {device}")
+    return out
 
 
-def probe(draws: int, workers: int, deepest: int = DEEPEST) -> None:
+def probe(draws: int, workers: int, deepest: int = DEEPEST, starts: tuple[str, ...] = ("base",)) -> None:
+    """base: XLS-R as Meta published it, never trained on fakes. "tuned" is a third-party detector, kept only for comparison."""
     device = device_of()
     train, val = TrainVoices(load_manifest(["train"]), draws), load_manifest(["val"])
     y, rows = np.arange(draws) % 2, []
-    for start in START:
+    for start in starts:
         net = load_start(deepest, start).eval().to(device)
         x = averages(net, train, device, workers)
         data = EvalVoices(val, mp3_48k, most=1)
@@ -101,11 +112,12 @@ def probe(draws: int, workers: int, deepest: int = DEEPEST) -> None:
             logit = model.decision_function(v[:, layer])
             s = by_domain(val, logit)
             rows.append({"start": start, "layers": layer, "eer": eer(val["label"], logit)[0], **s})
-            print(start, layer, " ".join(f"{k}={n:.4f}" for k, n in rows[-1].items() if isinstance(n, float)), flush=True)
+            print(start, layer, short(rows[-1]), flush=True)
         del net
     table = pd.DataFrame(rows)
     # The fewest layers that come within 0.003 of the best: every layer costs 12.6 MB and time in the browser.
     allowed = table[(table["layers"] >= 4) & (table["layers"] <= 9)]
+    allowed = allowed if len(allowed) else table  # a short probe (tests) has no depth in that range
     pick = allowed[allowed["mean"] >= allowed["mean"].max() - 0.003].sort_values(["layers", "mean"], ascending=[True, False]).iloc[0]
     out = RUNS / "voice_probe"
     out.mkdir(parents=True, exist_ok=True)
@@ -133,7 +145,7 @@ def train(name: str, epochs: int, draws: int, batch: int, workers: int, lr: floa
     opt = torch.optim.AdamW([{"params": old, "base": lr}, {"params": new, "base": 1e-3}], weight_decay=0.01)
     scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
     data = TrainVoices(load_manifest(["train"]), draws * epochs)
-    loader = DataLoader(data, batch, num_workers=workers, pin_memory=device == "cuda", drop_last=True, prefetch_factor=4)
+    loader = DataLoader(data, batch, num_workers=workers, pin_memory=device == "cuda", drop_last=True, prefetch_factor=4 if workers else None)
     per_epoch, best, t0, total = draws // batch, 0.0, time.time(), 0.0
     steps = per_epoch * epochs
     for step, (x, y) in enumerate(loader, 1):
@@ -162,7 +174,7 @@ def train(name: str, epochs: int, draws: int, batch: int, workers: int, lr: floa
             s = by_domain(val, predict(ema, val, device, mp3_32k, workers=workers))
             with (out / "log.jsonl").open("a") as fh:
                 fh.write(json.dumps({"epoch": step // per_epoch, "val": s}) + "\n")
-            print(f"epoch {step // per_epoch}", " ".join(f"{k}={v:.4f}" for k, v in s.items()), flush=True)
+            print(f"epoch {step // per_epoch}", short(s), flush=True)
             if s["mean"] > best:
                 best = s["mean"]
                 torch.save({"model": {k: v.half() for k, v in ema.state_dict().items()}, "layers": choice["layers"],
@@ -191,14 +203,16 @@ def interval(y: np.ndarray, s: np.ndarray, rounds: int = 500) -> list[float]:
 
 
 def evaluate(name: str, workers: int) -> None:
-    """test: In-the-Wild speakers never used before, the everyday case. unseen: the services of 2026."""
+    """Four sets never trained on. test: In-the-Wild, public figures in online videos, the everyday case.
+    unseen: 14 services of 2026. mlaad: 79 open synthesisers (MLAAD-tiny). services: six paid services."""
     device, net = device_of(), load_run(name)
     net.to(device)
     val = load_manifest(["val"])
     scale, offset = calibrate(val.assign(logit=predict(net, val, device, workers=workers)))
     print(f"calibration: p = sigmoid({scale:.3f} * logit + {offset:.3f})")
     df = load_manifest(["test", "related"])
-    groups = {"test": df["source"] == "wild", "unseen": df["source"] == "commercial"}
+    groups = {"test": df["source"] == "wild", "unseen": df["source"] == "commercial", "mlaad": df["source"] == "mlaad",
+              "services": df["source"] == "services"}
 
     def measure(change=None) -> pd.DataFrame:
         return df[KEYS].assign(logit=predict(net, df, device, change, most=6, workers=workers) * scale + offset)
@@ -247,9 +261,10 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-5)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--deepest", type=int, default=DEEPEST)
+    ap.add_argument("--starts", nargs="+", choices=list(START), default=["base"])
     args = ap.parse_args()
     if args.task == "probe":
-        probe(args.draws, args.workers, args.deepest)
+        probe(args.draws, args.workers, args.deepest, tuple(args.starts))
     elif args.task == "train":
         train(args.name, args.epochs, args.draws, args.batch, args.workers, args.lr)
     else:

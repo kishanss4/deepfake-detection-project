@@ -64,7 +64,10 @@ def _clip(**kw):
 def fetch(url: str, start: int | None = None, end: int | None = None, tries: int = 8):
     """GET with retries; with start and end only those bytes (both included)."""
     import requests
-    headers = {} if start is None else {"Range": f"bytes={start}-{end}"}  # end "" means to the end
+    # Raw bytes are read, so the file must come as stored: some servers gzip a .tar.bz2 again when allowed to.
+    headers = {"Accept-Encoding": "identity"}
+    if start is not None:
+        headers["Range"] = f"bytes={start}-{end}"  # end "" means to the end
     for attempt in range(tries):
         try:
             r = requests.get(url, headers=headers, timeout=120, stream=start is None or end == "")
@@ -271,6 +274,9 @@ def asvspoof_protocol(text: str) -> dict[str, tuple[str, str, int]]:
     return out
 
 
+ASVSPOOF5_PER_TAR = {"T": 36500, "D": 47400}
+
+
 def asvspoof5(per_attack: int = 1500, val_per_attack: int = 500) -> Iterator:
     protocols = {}
     for member, tf in stream_tar(ASVSPOOF5.format("ASVspoof5_protocols.tar.gz"), "r|gz"):
@@ -278,7 +284,9 @@ def asvspoof5(per_attack: int = 1500, val_per_attack: int = 500) -> Iterator:
             protocols["T" if "train" in member.name else "D"] = asvspoof_protocol(tf.extractfile(member).read().decode())
     for part, tars, split, most in (("T", ["flac_T_aa.tar", "flac_T_ab.tar"], "train", per_attack),
                                     ("D", ["flac_D_aa.tar"], "val", val_per_attack)):
-        key = protocols[part]
+        # The archives hold the files in name order, so the first ones read hold the first names (README.txt).
+        names = sorted(protocols[part])[: ASVSPOOF5_PER_TAR[part] * len(tars)]
+        key = {f: protocols[part][f] for f in names}
         rng = np.random.default_rng([SEED, ord(part)])
         by_attack = defaultdict(list)
         for f, (_, attack, _) in key.items():
