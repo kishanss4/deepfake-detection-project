@@ -170,10 +170,21 @@ def main() -> None:
     ap.add_argument("--per-domain", type=int, default=150)
     args = ap.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    failed = []
     for name in args.makers:
-        make(name, args.per_domain, device)
+        # One maker that will not load (a library version on the cloud machine) should not
+        # throw away the others, nor the hour of downloads before them.
+        try:
+            make(name, args.per_domain, device)
+        except Exception as e:  # noqa: BLE001
+            failed.append(name)
+            print(f"!! MAKER FAILED: {name}: {type(e).__name__}: {e}", flush=True)
         if device == "cuda":
             torch.cuda.empty_cache()
+    if failed:
+        print(f"!! without {', '.join(failed)}: the fakes of those makers are missing", flush=True)
+    if len(failed) == len(args.makers):
+        raise SystemExit("no maker worked")
 
 
 if __name__ == "__main__":
