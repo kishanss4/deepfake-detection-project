@@ -6,7 +6,10 @@
               videos (CC BY-SA 4.0)
   services    Six paid voice services and YouTube recordings (CC BY 4.0)
   commercial  Commercial-Voices-2026-mini: 14 services of 2026 and openly
-              licensed speech. Only for the final test.
+              licensed speech.
+  These four are only tested on, never trained on (docs/05-voice-data.md).
+  Training data comes from voice_sources.py (YODAS2, VoxLingua107, ASVspoof 5,
+  WaveFake) and from our own fakes made by voice_factory.py.
 
 Real and fake of one source get the same treatment: the silence around speech
 is cut off, everything becomes 16 kHz mono, and loudness, bandwidth and codec
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import itertools
 import re
 import time
 import zipfile
@@ -70,6 +74,8 @@ class Clip:
     path: str = ""
     member: str = ""  # inside a zip file
     data: bytes = b""
+    text: str = ""      # what is said, where known; voice cloning reads it
+    language: str = ""
 
     def read(self) -> bytes:
         if self.data:
@@ -146,7 +152,12 @@ def commercial() -> list[Clip]:
     return out
 
 
+TEST_ONLY = {"mlaad", "services", "wild", "commercial"}
 SOURCES = {"mlaad": mlaad, "services": services, "wild": wild, "commercial": commercial}
+
+from .voice_sources import SOURCES as OPEN_SOURCES  # noqa: E402  (it imports Clip from here when it runs)
+
+SOURCES |= OPEN_SOURCES
 
 
 # --------------------------------------------------------------------------
@@ -215,26 +226,34 @@ def clean(clip: Clip) -> bytes:
 
 
 def build(source: str, workers: int, limit: int | None) -> None:
+    """Clean every clip of a source into data/voice/<source>.bin and .parquet. Sources may be lists or streams."""
     target = VOICE / f"{source}.parquet"
     if target.exists():
         return print(f"{source}: complete")
     VOICE.mkdir(parents=True, exist_ok=True)
     clips = SOURCES[source]()
     if limit:
-        clips = [clips[i] for i in np.random.default_rng(0).permutation(len(clips))[:limit]]
-    rows, offset = [], 0
-    with ProcessPoolExecutor(workers) as pool, (VOICE / f"{source}.bin").open("wb") as fh:
-        for n, (clip, data) in enumerate(zip(clips, pool.map(clean, clips, chunksize=16)), 1):
-            if data:
-                rows.append({k: getattr(clip, k) for k in ("source", "media", "label", "generator", "domain", "group", "split")}
-                            | {"offset": offset // 2, "samples": len(data) // 2})
-                fh.write(data)
-                offset += len(data)
-            if n % 2000 == 0:
-                print(f"[{source}] {n} of {len(clips)}", flush=True)
+        clips = itertools.islice(clips, limit) if not isinstance(clips, list) else \
+            [clips[i] for i in np.random.default_rng(0).permutation(len(clips))[:limit]]
+    rows, offset, n = [], 0, 0
+    keys = ("source", "media", "label", "generator", "domain", "group", "split", "text", "language")
+    with ProcessPoolExecutor(workers) as pool, (VOICE / f"{source}.bin.part").open("wb") as fh:
+        clips = iter(clips)
+        while chunk := list(itertools.islice(clips, 256)):  # a stream is never held whole in memory
+            for clip, data in zip(chunk, pool.map(clean, chunk, chunksize=8)):
+                n += 1
+                if data:
+                    if source in TEST_ONLY and clip.split != "related":
+                        clip.split = "test"
+                    rows.append({k: getattr(clip, k) for k in keys} | {"offset": offset // 2, "samples": len(data) // 2})
+                    fh.write(data)
+                    offset += len(data)
+                if n % 2000 == 0:
+                    print(f"[{source}] {n} clips, {len(rows)} kept, {offset / 1e9:.2f} GB", flush=True)
+    (VOICE / f"{source}.bin.part").replace(VOICE / f"{source}.bin")
     df = pd.DataFrame(rows)
-    df.to_parquet(target)
-    print(f"[{source}] {len(clips)} files, {len(df)} with enough speech, {offset / 1e9:.2f} GB")
+    df.to_parquet(target)  # written last: its presence means the source is complete
+    print(f"[{source}] {n} files, {len(df)} with enough speech, {offset / 1e9:.2f} GB")
     print(df.groupby(["split", "domain", "label"]).size().to_string(), flush=True)
 
 

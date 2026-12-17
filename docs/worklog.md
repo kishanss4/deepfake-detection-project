@@ -8,6 +8,21 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 ## Resume here
 
 Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
+
+**17 December, where the voice work stands** (plan: [05-voice-data.md](05-voice-data.md); rule: our own models, rich open data,
+our own fakes, others' finished detectors only as inspiration):
+
+- `ml/deepfake_detector/voice_sources.py`: downloaders for YODAS2, VoxLingua107, ASVspoof 5 and WaveFake, reading over HTTP
+  ranges and resuming streams that break off. `voice_data.build` now streams in chunks, keeps `text` and `language`, and marks
+  MLAAD-tiny, In-the-Wild, garystafford and the commercial set as test only.
+- Tested: `ml/tests/test_voice_sources.py` (6 offline tests). Against the real servers in miniature: VoxLingua107 and YODAS2
+  work (Japanese and Swahili). ASVspoof 5 and WaveFake were running in miniature when the session ended: run them again with
+  the scratch script idea (`build(name, 2, limit)` with `voice_data.VOICE` pointed at a scratch folder) before any Kaggle run.
+- Seen in YODAS2: the language is the channel's, not always the speech's (a "Swahili" video in French), and some clips are
+  singing. Labels stay right (all genuine), language balance is approximate.
+- Next: `voice_factory.py` (vocoder, codec and voice-cloning copies), then `TrainVoices.SHARE` for the new domains, then
+  `voice2` from `base` on Kaggle.
+
 `powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
 **Paused on 12 December: the laptop overheats. Do not restart training on it before its cooling is fixed.** After a full power
