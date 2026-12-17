@@ -97,7 +97,8 @@ def run(name: str, args: list[str]) -> bool:
     if ok:
         done.parent.mkdir(exist_ok=True)
         done.touch()
-    print(f"== {name} {'done' if ok else 'FAILED'} after {(time.time() - start) / 60:.1f} min", flush=True)
+    free = shutil.disk_usage(WORK if WORK.exists() else OUTPUT).free / 1e9
+    print(f"== {name} {'done' if ok else 'FAILED'} after {(time.time() - start) / 60:.1f} min, {free:.1f} GB free", flush=True)
     return ok
 
 

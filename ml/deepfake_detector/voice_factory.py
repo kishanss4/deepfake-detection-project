@@ -17,7 +17,7 @@ Fakes of training makers are made from training clips, fakes of validation
 makers from validation clips, so validation measures an unknown maker on
 unknown recordings. Voice-cloning TTS is added in a later step.
 
-Usage:  python -m deepfake_detector.voice_factory [--makers vocos mimi] [--per-domain 300]
+Usage:  python -m deepfake_detector.voice_factory [--makers vocos mimi] [--per-domain 150]
 Reads   data/voice/<source>.parquet of the genuine sources (yodas, voxlingua)
 Writes  data/voice/made_<maker>.bin and .parquet, read like any other source
 """
@@ -167,7 +167,7 @@ def make(name: str, per_domain: int, device: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--makers", nargs="+", choices=list(MAKERS), default=list(MAKERS))
-    ap.add_argument("--per-domain", type=int, default=300)
+    ap.add_argument("--per-domain", type=int, default=150)
     args = ap.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
     for name in args.makers:
