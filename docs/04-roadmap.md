@@ -20,7 +20,7 @@ the products built on them.
 | M13 | Batch triage | planned | end-to-end test |
 | M12 | Live check | planned | end-to-end test with a fake camera |
 | M15 | Accuracy page | planned | reads `reports/` |
-| M7 | Voice expert | planned, after the above | `reports/voice/` |
+| M7 | Voice expert | first model trained (not shipped: unclear provenance, false alarms); second version planned in [05-voice-data.md](05-voice-data.md) | `reports/voice/` |
 | M16 | AI-written text (requested 12 December 2026) | planned, after the above | `reports/text/` |
 
 ## M16: AI-written text
