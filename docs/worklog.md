@@ -8,22 +8,22 @@ The plan is in [04-roadmap.md](04-roadmap.md). Findings of helper agents are in 
 ## Resume here
 
 Commands run from `ml/` with `../.venv/Scripts/python.exe -m deepfake_detector.<module>`. Start long ones with
+`powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
 
 **17 December, where the voice work stands** (plan: [05-voice-data.md](05-voice-data.md); rule: our own models, rich open data,
 our own fakes, others' finished detectors only as inspiration):
 
-- `ml/deepfake_detector/voice_sources.py`: downloaders for YODAS2, VoxLingua107, ASVspoof 5 and WaveFake, reading over HTTP
-  ranges and resuming streams that break off. `voice_data.build` now streams in chunks, keeps `text` and `language`, and marks
-  MLAAD-tiny, In-the-Wild, garystafford and the commercial set as test only.
-- Tested: `ml/tests/test_voice_sources.py` (6 offline tests). Against the real servers in miniature: VoxLingua107 and YODAS2
-  work (Japanese and Swahili). ASVspoof 5 and WaveFake were running in miniature when the session ended: run them again with
-  the scratch script idea (`build(name, 2, limit)` with `voice_data.VOICE` pointed at a scratch folder) before any Kaggle run.
-- Seen in YODAS2: the language is the channel's, not always the speech's (a "Swahili" video in French), and some clips are
-  singing. Labels stay right (all genuine), language balance is approximate.
-- Next: `voice_factory.py` (vocoder, codec and voice-cloning copies), then `TrainVoices.SHARE` for the new domains, then
-  `voice2` from `base` on Kaggle.
-
-`powershell -File ml/run_detached.ps1 <log> deepfake_detector.<module> ...`, so that they survive the end of a session.
+- `voice_sources.py`: YODAS2, VoxLingua107, ASVspoof 5 and WaveFake, read over HTTP ranges; broken streams resume. All four
+  work against the real servers in miniature (WaveFake: real LJSpeech plus seven vocoders, waveglow and hifiGAN only in
+  validation; 20 minutes, most of it the 2.6 GB LJSpeech archive).
+- `voice_factory.py`: our own fakes as Vocos, EnCodec, DAC and SNAC copies of genuine YODAS2 and VoxLingua clips; Mimi copies
+  of validation clips only, as a maker never trained on. Same length as the original.
+- In miniature on the CPU: data, factory, probe and one training epoch run end to end (`scratchpad/py/mini_train.py` idea:
+  copy a small `data/voice`, half the groups to validation). Run miniatures with `CUDA_VISIBLE_DEVICES=-1`: on the GTX 1650
+  the probe's float16 gave NaN everywhere; `averages` now stops on non-finite features.
+- Next: `voice2` from `base` on Kaggle (notebook `ml/cloud/voice.ipynb`: data, factory, probe, voice2, evaluation), then
+  voice-cloning TTS in the factory.
+- Web: Vercel's agent skills are installed (`skills-lock.json`); the first Web Interface Guidelines review is fixed in d905e9d.
 
 **Paused on 12 December: the laptop overheats. Do not restart training on it before its cooling is fixed.** After a full power
 reset the speed was normal again. In a second run (23:25) the GPU went from 73 C to 88.5 C within about three minutes of work at
