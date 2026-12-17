@@ -36,13 +36,14 @@ starting weights only: no epoch has finished.
 data (identical to the original) and stopping and continuing were tested on 13 December, on the CPU only. Not tested: Kaggle itself.
 Microsoft Defender blocks `kaggle.exe` on this PC by rule, so upload in the browser; do not work around it.
 
-Two private notebooks were started on 13 December, both with GPU T4 x2 and internet on. They run on Kaggle's servers, with no
+Private notebooks, all with GPU T4 x2 and internet on. They run on Kaggle's servers, with no
 browser open. Each stops by itself after 11 hours; the weekly allowance is 30 hours.
 
 | Notebook | Trains | State when last seen |
 | --- | --- | --- |
 | [notebook26b3f8d129](https://www.kaggle.com/code/kishanss1804/notebook26b3f8d129), version 4 | `pic1`, `embed`, `motion1`, `dedupe`, `face1` | **finished** in 2 h 25 min; downloaded into `runs/`, `data/clips/embeddings.*`, `data/faces/excluded.txt` |
 | [notebook8fd755b79d](https://www.kaggle.com/code/kishanss1804/notebook8fd755b79d), version 1 | voice: `voice_data`, `voice_probe`, `voice1`, `voice_eval` | **finished** (2 h 30 min, after hours in the queue); downloaded into `runs/voice*` and `reports/voice_start_tuned/` |
+| [notebook54888af1ff](https://www.kaggle.com/code/kishanss1804/notebook54888af1ff), version 1 | voice2: `voice_data`, `voice_factory`, `voice_probe`, `voice2`, `voice_eval` | **started** 17 December, running at once (no queue); 4 h 56 min of the week's 30 used before it |
 
 Versions 1 to 3 of the first one failed because Kaggle lacks onnxruntime. **"Successfully ran" only means that the notebook ended**: read
 the last lines of its log, which say "ready" or "NOT READY" for each model. The plain `/log` page shows the last finished version; a
